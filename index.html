@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Traço: editor de animação 2D</title>
+  <link rel="stylesheet" href="estilo.css">
+  <link rel="icon" href="logo.svg">
+</head>
+<body>
+  <header>
+    <div class="marca"><img src="logo.svg" alt="" width="26" height="26"> Traço</div>
+    <div class="grupo">
+      <button id="novo">Novo</button>
+      <button id="abrir">Abrir</button>
+      <button id="salvar">Salvar</button>
+    </div>
+    <div class="grupo">
+      <button id="desfazer" title="Ctrl+Z">Desfazer</button>
+      <button id="refazer" title="Ctrl+Shift+Z">Refazer</button>
+    </div>
+    <div class="grupo direita">
+      <span class="rotulo">Exportar</span>
+      <button id="exp-video">Vídeo</button>
+      <button id="exp-html">HTML</button>
+      <button id="exp-png">PNG</button>
+    </div>
+  </header>
+
+  <div class="meio">
+    <!-- Ferramentas: o atalho de teclado está no title -->
+    <aside class="ferramentas">
+      <button data-f="selecionar" title="Selecionar e arrastar forma (V)"><svg viewBox="0 0 20 20"><path d="M5 3l10 7-4.5 1 2.5 5-2 1-2.5-5L5 15z"/></svg></button>
+      <button data-f="mover" title="Mover camada: é o que a interpolação anima (M)"><svg viewBox="0 0 20 20"><path d="M10 2l3 3h-2v4h4V7l3 3-3 3v-2h-4v4h2l-3 3-3-3h2v-4H5v2l-3-3 3-3v2h4V5H7z"/></svg></button>
+      <button data-f="caneta" title="Caneta Bézier: clique = ponto, arraste = curva, Enter termina (P)"><svg viewBox="0 0 20 20"><path d="M10 2l5 9-3 6H8l-3-6zM10 2v7" fill="none" stroke-width="1.6"/><circle cx="10" cy="10" r="1.6"/></svg></button>
+      <button data-f="pincel" title="Pincel (B)"><svg viewBox="0 0 20 20"><path d="M3 16c3 1 5-1 5-3l9-10-1-1L6 11c-2 0-3 2-3 5z"/></svg></button>
+      <button data-f="retangulo" title="Retângulo (R)"><svg viewBox="0 0 20 20"><rect x="3" y="5" width="14" height="10" rx="1" fill="none" stroke-width="1.8"/></svg></button>
+      <button data-f="elipse" title="Elipse (O)"><svg viewBox="0 0 20 20"><ellipse cx="10" cy="10" rx="7" ry="5.5" fill="none" stroke-width="1.8"/></svg></button>
+      <button data-f="balde" title="Balde: pinta o preenchimento (K)"><svg viewBox="0 0 20 20"><path d="M4 9l6-6 6 6-6 6zM16 12c1 2 2 3 1 4s-2-1-1-4z"/></svg></button>
+      <button data-f="borracha" title="Borracha: apaga a forma (E)"><svg viewBox="0 0 20 20"><path d="M3 13l8-8 6 6-6 6H7zM7 17h10" fill="none" stroke-width="1.6"/></svg></button>
+      <hr>
+      <label title="Cor do traço"><input type="color" id="cor-traco"></label>
+      <label title="Cor do preenchimento"><input type="color" id="cor-preench"></label>
+      <label class="mini" title="Sem preenchimento"><input type="checkbox" id="sem-preench"> vazio</label>
+    </aside>
+
+    <main class="palco-area"><canvas id="palco"></canvas></main>
+
+    <aside class="propriedades">
+      <h3>Traço</h3>
+      <label>Espessura <input type="number" id="esp" min="0" max="60"></label>
+
+      <h3>Quadro-chave</h3>
+      <label>X <input type="number" data-t="x"></label>
+      <label>Y <input type="number" data-t="y"></label>
+      <label>Rotação <input type="number" data-t="rot"></label>
+      <label>Escala <input type="number" data-t="escala" step="0.1"></label>
+      <label>Opacidade <input type="number" data-t="alfa" step="0.1" min="0" max="1"></label>
+      <label class="linha-check"><input type="checkbox" id="interpolar"> Interpolar até a próxima chave</label>
+      <label>Suavização
+        <select id="suavizar">
+          <option value="linear">Linear</option>
+          <option value="entrada">Suavizar entrada</option>
+          <option value="saida">Suavizar saída</option>
+          <option value="ambos">Suavizar entrada e saída</option>
+          <option value="antecipacao">Antecipação</option>
+          <option value="continuidade">Continuidade (passa do ponto)</option>
+        </select>
+      </label>
+
+      <h3>Projeto</h3>
+      <label>Largura <input type="number" id="largura" min="16" max="4096"></label>
+      <label>Altura <input type="number" id="altura" min="16" max="4096"></label>
+      <label>Quadros/s <input type="number" id="fps" min="1" max="60"></label>
+      <label>Quadros <input type="number" id="quadros" min="1" max="2000"></label>
+      <label>Fundo <input type="color" id="fundo"></label>
+    </aside>
+  </div>
+
+  <section class="tempo">
+    <div class="controles">
+      <button id="inicio" title="Primeiro quadro">⏮</button>
+      <button id="tocar" title="Tocar/pausar (espaço)">▶</button>
+      <span id="contador" class="rotulo"></span>
+      <span class="sep"></span>
+      <button id="chave" title="Quadro-chave com o desenho atual (F6)">+ Quadro-chave</button>
+      <button id="chave-vazia" title="Quadro-chave vazio (F7)">+ Chave vazia</button>
+      <button id="apagar-chave" title="Apagar quadro-chave (Shift+F6)">Apagar chave</button>
+      <span class="sep"></span>
+      <label class="mini"><input type="checkbox" id="cebola" checked> Papel vegetal</label>
+      <span class="sep"></span>
+      <button id="mais-camada">+ Camada</button>
+      <button id="menos-camada">− Camada</button>
+      <button id="subir-camada" title="Subir camada">↑</button>
+      <button id="descer-camada" title="Descer camada">↓</button>
+    </div>
+    <div id="linha-do-tempo"></div>
+  </section>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

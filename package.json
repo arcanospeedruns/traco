@@ -1,0 +1,12 @@
+{
+  "name": "traco",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Traço: editor de animação 2D vetorial que roda no navegador.",
+  "license": "MIT",
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node --test testes/*.test.js"
+  }
+}
