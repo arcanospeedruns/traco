@@ -18,7 +18,8 @@ function pontoBezier(c, t) {
 }
 
 // Direção da curva em t (derivada). Onde a alça é zero a derivada some na
-// ponta; aí vale a direção um pouco para dentro, ou a da corda.
+// ponta; aí vale a direção um pouco para dentro, ou a da corda. Num trecho
+// de tamanho zero não há direção: null.
 function direcaoBezier(c, t) {
   for (const u of [t, Math.min(Math.max(t, 1e-3), 1 - 1e-3)]) {
     const s = 1 - u;
@@ -26,11 +27,17 @@ function direcaoBezier(c, t) {
     const dy = 3 * (s * s * (c[3] - c[1]) + 2 * s * u * (c[5] - c[3]) + u * u * (c[7] - c[5]));
     if (Math.hypot(dx, dy) > 1e-9) return { x: dx, y: dy };
   }
-  return { x: c[6] - c[0], y: c[7] - c[1] };
+  const corda = { x: c[6] - c[0], y: c[7] - c[1] };
+  return Math.hypot(corda.x, corda.y) > 1e-9 ? corda : null;
 }
 
-// Ângulo (graus) da direção d, sem pulo de 360 em relação a "perto".
-const anguloPerto = (d, perto) => { const a = (Math.atan2(d.y, d.x) * 180) / Math.PI; return a + 360 * Math.round((perto - a) / 360); };
+// Ângulo (graus) da direção d, sem pulo de 360 em relação a "perto". Sem
+// direção (null), fica o "perto".
+function anguloPerto(d, perto) {
+  if (!d) return perto;
+  const a = (Math.atan2(d.y, d.x) * 180) / Math.PI;
+  return a + 360 * Math.round((perto - a) / 360);
+}
 
 // Tabela do caminho: amostras { s (comprimento até ali), k (trecho), t, x,
 // y, ang } e o comprimento total. Fica guardada pelo objeto do caminho e só
@@ -69,7 +76,7 @@ function localizarNoCaminho(cam, u) {
   const c = controlesTrecho(cam.pts[a.k], cam.pts[a.k + 1]);
   let t = a.t + ((b.t - a.t) * (s - a.s)) / (b.s - a.s);
   for (let n = 0; n < 2; n++) {
-    const q = pontoBezier(c, t), d = direcaoBezier(c, t), v = Math.hypot(d.x, d.y);
+    const q = pontoBezier(c, t), d = direcaoBezier(c, t), v = d ? Math.hypot(d.x, d.y) : 0;
     if (v > 1e-6) t = Math.min(b.t, Math.max(a.t, t - (a.s + Math.hypot(q.x - a.x, q.y - a.y) - s) / v));
   }
   return { k: a.k, t, ang: a.ang };

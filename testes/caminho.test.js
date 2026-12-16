@@ -11,6 +11,7 @@ import { carregarProjeto } from '../carregar.js';
 import { validarProjeto } from '../validar.js';
 import { quadroSVG } from '../svg.js';
 import { ARQUIVOS_TOCADOR, juntarCodigo } from '../exportar.js';
+import { definirCaminho, encaixarCaminhos, posicaoChave, mudarOrientar, apagarCaminho, dividirTrecho } from '../editar-caminho.js';
 
 const perto = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} deveria ser ${b}`);
 const p = (x, y, hx = 0, hy = 0) => ({ x, y, hx, hy });
@@ -177,4 +178,57 @@ test('HTML exportado: o código juntado segue o caminho', () => {
   new Function(codigo + '\nreturn desenharQuadro;')()(ctx, projetoComCaminho(), 5);
   const [a, b, c, d, e, f] = transformacoes[0];
   perto(a, 0, 1e-3); perto(b, 1, 1e-3); perto(e, 0, 0.05); perto(f, 100, 0.05);
+});
+
+test('editor: desenhar o caminho põe A e B nas pontas (e vira o caminho desenhado ao contrário)', () => {
+  const c = novaCamada('c');
+  c.chaves[0] = { ...novaChave([elipse(5, 5, 10, 10)]), interpolar: true };
+  c.chaves[10] = novaChave([elipse(5, 5, 10, 10)]);
+  c.chaves[10].transf.x = 300;
+  // Desenhado do lado de B (perto de 305) para o lado de A (perto de 5).
+  const erro = definirCaminho(c, 3, [p(300, 0, 0, 50), p(150, 120), p(0, 0, 0, -50)], {});
+  assert.equal(erro, null);
+  const cam = c.chaves[0].caminho;
+  assert.deepEqual([cam.pts[0].x, cam.pts.at(-1).x], [0, 300]);
+  assert.deepEqual(posicaoChave(c.chaves[0]), { x: 0, y: 0 });
+  assert.deepEqual(posicaoChave(c.chaves[10]), { x: 300, y: 0 });
+  const meio = pivoNaTela(estadoCamada(c, 5));
+  perto(meio.x, 150, 0.01); perto(meio.y, 120, 0.01); // no meio do tempo, no ponto do meio (caminho simétrico)
+  // Mexer na chave B leva a ponta do caminho junto.
+  c.chaves[10].transf.y += 40;
+  encaixarCaminhos(c, {});
+  assert.deepEqual([cam.pts.at(-1).x, cam.pts.at(-1).y], [300, 40]);
+  assert.match(definirCaminho(novaCamada('x'), 0, [p(0, 0), p(1, 1)], {}), /Interpolar/);
+});
+
+test('editor: orientar acerta a rotação de B; desligar e apagar desfazem', () => {
+  const c = camadaComCaminho();
+  c.chaves[10].transf.rot = 0;
+  mudarOrientar(c, 4, true);
+  perto(c.chaves[10].transf.rot, 180, 1e-6);
+  mudarOrientar(c, 4, false);
+  perto(c.chaves[10].transf.rot, 0, 1e-6);
+  mudarOrientar(c, 4, true);
+  apagarCaminho(c, 4);
+  assert.equal(c.chaves[0].caminho, undefined);
+  perto(c.chaves[10].transf.rot, 0, 1e-6);
+});
+
+test('editor: chave nova no meio divide o caminho sem mudar o movimento', () => {
+  const c = camadaComCaminho('linear', true), antes = [3, 7, 9].map((q) => estadoCamada(c, q));
+  const e = estadoCamada(c, 4);
+  c.chaves[4] = { formas: structuredClone(e.formas), transf: { ...e.transf }, interpolar: true, suavizar: 'linear' };
+  dividirTrecho(c, 0, 4);
+  encaixarCaminhos(c, {});
+  assert.ok(c.chaves[0].caminho && c.chaves[4].caminho?.orientar);
+  [3, 7, 9].forEach((q, k) => {
+    const d = estadoCamada(c, q);
+    for (const campo of ['x', 'y', 'rot']) perto(d.transf[campo], antes[k].transf[campo], 0.05);
+  });
+});
+
+test('trecho de tamanho zero (dois pontos iguais) não vira a direção para 0°', () => {
+  const cam = { pts: [p(0, 0), p(0, 100), p(0, 100)], orientar: true };
+  perto(noCaminho(cam, 1).ang, 90, 1e-9);
+  perto(noCaminho(cam, 0.5).ang, 90, 1e-9);
 });
