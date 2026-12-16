@@ -33,6 +33,7 @@ Para ver exemplos prontos, abra `exemplos/bola.json` (uma bola quicando),
 | Elipse | O | Arraste de um canto ao outro. |
 | Balde | K | Pinta o preenchimento da forma clicada. |
 | Borracha | E | Apaga a forma clicada. |
+| Caminho | C | Desenha a curva que a camada segue até a próxima chave (veja Caminho de movimento). Só funciona com Interpolar ligado. |
 
 As cores de traço e preenchimento ficam embaixo das ferramentas; a espessura,
 no painel da direita.
@@ -40,8 +41,8 @@ no painel da direita.
 ## Animar
 
 - **Quadro-chave** (F6): guarda o desenho do quadro atual. **Chave vazia**
-  (F7) começa um desenho do zero. Num quadro que já é chave, F6 e F7 criam a
-  chave no quadro seguinte (nada é apagado). Shift+F6 apaga a chave (a única
+  (F7) começa um desenho do zero, no lugar onde a camada estava. Num quadro
+  que já é chave, F6 e F7 criam a chave no quadro seguinte (nada é apagado). Shift+F6 apaga a chave (a única
   chave de uma camada fica).
 - Entre duas chaves a camada repete a primeira. Marque **Interpolar até a
   próxima chave** para o Traço animar sozinho posição, rotação, escala e
@@ -64,25 +65,36 @@ em vez de ir em linha reta até a próxima chave:
 
 1. Na primeira chave, marque **Interpolar até a próxima chave** (precisa
    haver uma chave depois).
-2. Clique em **Desenhar caminho** no painel da direita e desenhe no palco
-   como com a caneta: clique põe um ponto, clique e arraste faz curva. Enter
-   (ou clicar de novo no último ponto) termina.
-3. Pronto: a camada passa a sair do começo do caminho na primeira chave e
-   chegar ao fim dele na segunda. Ou seja, **as duas chaves vão para as
-   pontas do que você desenhou** (se desenhou de trás para a frente, o
-   Traço percebe e vira o caminho). A velocidade ao longo da curva é
-   constante, e a suavização escolhida continua valendo.
+2. Escolha a ferramenta **Caminho** (tecla C, ou **Desenhar caminho** no
+   painel da direita) e desenhe no palco como com a caneta: clique põe um
+   ponto, clique e arraste faz curva. Enter (ou clicar de novo no último
+   ponto) termina.
+3. Pronto: a camada sai do começo do caminho na primeira chave e chega ao
+   fim dele na segunda. Ou seja, **as duas chaves vão para as pontas do que
+   você desenhou** (se desenhou de trás para a frente, o Traço percebe e
+   vira o caminho). A velocidade ao longo da curva é constante, e a
+   suavização escolhida continua valendo.
 
 O caminho aparece tracejado em azul quando a camada está escolhida (nunca
 nos vídeos e arquivos exportados), e um risco azul na linha do tempo marca
-o trecho. Com a seta (Selecionar), arraste os quadradinhos azuis para
-ajustar: os do meio mudam a curva; os das pontas levam a chave junto, e
-mover a camada numa das chaves leva a ponta junto. **Orientar pelo
-caminho** faz a camada girar acompanhando a curva (o bico do avião aponta
-para onde ele vai). **Apagar caminho** volta à linha reta, com as chaves
-onde estão. Um quadro-chave novo no meio do trecho divide o caminho em dois
-sem mudar o movimento. Também funciona com peças. Veja
-`exemplos/caminho.json`.
+o trecho. As pontas do caminho são as próprias chaves: **mova a camada numa
+das chaves e a curva vai junto**, esticando como um elástico. Com a seta
+(Selecionar), arraste os quadradinhos azuis (pontos do meio) e as bolinhas
+(alças, que dão a curvatura) para ajustar; dá para fazer isso em qualquer
+quadro do trecho, inclusive no da segunda chave.
+
+**Orientar pelo caminho** faz a camada girar acompanhando a curva (o bico do
+avião aponta para onde ele vai). Com ele ligado, a **Rotação** das duas
+chaves passa a contar a partir da direção do caminho: 0 é "alinhado com a
+curva"; ponha 20 para o avião ir sempre um pouco empinado. O campo mostra a
+rotação como você vê no palco e continua editável; desligar Orientar não
+apaga nada.
+
+**Apagar caminho** volta à linha reta, com as chaves onde estão (funciona
+mesmo com Interpolar desligado). Um quadro-chave novo (F6 ou F7) no meio do
+trecho divide o caminho em dois sem mudar o movimento; apagar a segunda
+chave (Shift+F6) faz o caminho ir até a chave seguinte. Também funciona com
+peças. Veja `exemplos/caminho.json`.
 
 | Atalho | Ação |
 |---|---|
