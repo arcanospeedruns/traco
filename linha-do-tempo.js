@@ -1,6 +1,7 @@
 // Linha do tempo: uma linha por camada, uma célula por quadro.
 // Bolinha = quadro-chave (vazada se não tem desenho); cinza = o quadro repete
-// a chave anterior; colorido = interpolação até a próxima chave; quadros que
+// a chave anterior; colorido = interpolação até a próxima chave (com um
+// risco azul embaixo se segue um caminho de movimento); quadros que
 // mostram uma peça ficam com outra cor. Dentro de uma peça, mostra as
 // camadas e os quadros da peça (ed.alvo()), mais células apagadas depois
 // do fim (até o número de quadros da cena): clicar numa delas deixa a peça
@@ -55,7 +56,7 @@ export function montarLinhaDoTempo(raiz, ed) {
       const i = chaveAntes(camada, q), chave = camada.chaves[i], cheia = i >= 0 && (chave.formas.length || chave.peca);
       if (chaves.includes(q)) c.classList.add(cheia ? 'chave' : 'chave-vazia');
       if (cheia) c.classList.add(chave.peca ? 'peca' : 'ocupado');
-      if (i >= 0 && chave.interpolar && chaveDepois(camada, q) >= 0) c.classList.add('interp');
+      if (i >= 0 && chave.interpolar && chaveDepois(camada, q) >= 0) c.classList.add('interp', ...(chave.caminho ? ['com-caminho'] : []));
       c.onclick = () => clicar(q, n);
       celulas.append(c);
     }

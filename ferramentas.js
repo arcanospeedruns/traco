@@ -8,6 +8,7 @@ import { estadoCamada, matriz, caminho } from './render.js';
 import { inverter, aplicar, multiplicar } from './matriz.js';
 import { ponto, retangulo, elipse } from './formas.js';
 import { caixaInstancia } from './pecas.js';
+import { trechoNoQuadro, dividirTrecho } from './editar-caminho.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -21,13 +22,15 @@ export const noNivel = (ed, p) => aplicar(inverter(ed.contexto()), p);
 
 // Garante um quadro-chave no quadro atual. Se não houver, cria um com o que
 // a camada mostra agora (como a tecla F6 do editor). Uma peça continua do
-// quadro de dentro em que estava (a não ser parada), para não pular.
+// quadro de dentro em que estava (a não ser parada), para não pular. No
+// meio de um caminho de movimento, o caminho é dividido na chave nova.
 export function chaveEditavel(ed) {
   const c = camadaAtual(ed);
   if (!c.chaves[ed.q]) {
-    const e = estadoAtual(ed), antes = c.chaves[chaveAntes(c, ed.q)];
+    const e = estadoAtual(ed), i = chaveAntes(c, ed.q), antes = c.chaves[i];
     c.chaves[ed.q] = { formas: copiar(e.formas), transf: { ...e.transf }, interpolar: antes?.interpolar ?? false, suavizar: antes?.suavizar ?? 'linear' };
     if (antes?.peca && e.peca) c.chaves[ed.q].peca = { ...antes.peca, inicio: antes.peca.modo === 'parada' ? antes.peca.inicio : e.peca.q };
+    dividirTrecho(c, i, ed.q);
   }
   return c.chaves[ed.q];
 }
@@ -89,18 +92,59 @@ function arrastarForma(gerar) {
   };
 }
 
+// Índice do ponto do caminho de movimento (do trecho atual) sob o ponto p do
+// palco, ou -1.
+export function pontoDoCaminho(ed, p) {
+  const cam = trechoNoQuadro(camadaAtual(ed), ed.q)?.a.caminho, l = noNivel(ed, p);
+  return cam ? cam.pts.findIndex((q) => dist(q, l) < 6) : -1;
+}
+
+// Caneta Bézier, usada para formas e para o caminho de movimento.
+// comecar(ed): pode começar aqui? converter: do palco para o espaço dos
+// pontos. fechar: clicar no primeiro ponto fecha a forma. noNivel: a prévia
+// é desenhada no espaço do nível, não no da camada.
+function canetaBezier({ comecar, converter, fechar = false, noNivel: prevNoNivel = false, terminar: concluir }) {
+  let pts = [], puxando = false;
+  const terminar = (ed, fechado) => { const lista = pts; pts = []; if (lista.length >= 2) concluir(ed, lista, fechado); };
+  return {
+    baixo(ed, p) {
+      if (!pts.length && !comecar(ed)) return;
+      const l = converter(ed, p);
+      if (fechar && pts.length > 2 && dist(l, pts[0]) < 8) return terminar(ed, true);
+      if (pts.length >= 2 && dist(l, pts.at(-1)) < 4) return terminar(ed, false); // clicar de novo no último ponto termina
+      pts.push(ponto(l.x, l.y)); puxando = true;
+    },
+    arrastar(ed, p) { if (!puxando) return; const l = converter(ed, p), u = pts.at(-1); u.hx = (l.x - u.x) / 3; u.hy = (l.y - u.y) / 3; },
+    cima() { puxando = false; },
+    terminar(ed) { terminar(ed, false); },
+    pendente: () => pts.length > 0,
+    previa(ctx, ed) {
+      if (!pts.length) return;
+      if (prevNoNivel) { ctx.setTransform(...ed.contexto()); ctx.strokeStyle = COR_CAMINHO; }
+      caminho(ctx, { pts, fechado: false }); ctx.stroke();
+      pts.forEach((q) => ctx.strokeRect(q.x - 3, q.y - 3, 6, 6));
+    },
+  };
+}
+
+// Cor do caminho de movimento na tela (não vai para as exportações).
+export const COR_CAMINHO = '#6f8cff';
+
 export const ferramentas = {
   // Seleciona e arrasta uma forma. Na forma já selecionada, arrastar um dos
   // quadradinhos move só aquele ponto (é assim que se prepara uma
   // interpolação de forma). Delete apaga a selecionada (main.js).
   // Uma peça se seleciona inteira (ed.sel = 0) e arrastar muda x/y da chave,
   // como a ferramenta Mover. Clicar numa peça de outra camada passa para
-  // aquela camada.
+  // aquela camada. Os pontos do caminho de movimento (quadradinhos azuis)
+  // também se arrastam; as pontas levam a chave junto.
   selecionar: (() => {
-    let ultimo = null, inicio = null, no = -1, peca = false;
+    let ultimo = null, inicio = null, no = -1, peca = false, ptCaminho = -1;
     return {
       baixo(ed, p) {
         inicio = p; ultimo = null; no = -1;
+        ptCaminho = pontoDoCaminho(ed, p);
+        if (ptCaminho >= 0) { ultimo = noNivel(ed, p); return; }
         peca = !!estadoAtual(ed).peca;
         if (!peca) {
           const l = local(ed, p), atual = estadoAtual(ed).formas[ed.sel];
@@ -116,6 +160,14 @@ export const ferramentas = {
         // Só muda (e só cria quadro-chave) quando o mouse anda de verdade:
         // dois cliques parados não mexem em nada.
         if (inicio) { if (dist(p, inicio) < 2) return; inicio = null; ed.antesDeMudar(); }
+        if (ptCaminho >= 0) {
+          const agora = noNivel(ed, p), dx = agora.x - ultimo.x, dy = agora.y - ultimo.y, tr = trechoNoQuadro(camadaAtual(ed), ed.q), pts = tr.a.caminho.pts;
+          pts[ptCaminho].x += dx; pts[ptCaminho].y += dy;
+          const ponta = ptCaminho === 0 ? tr.a : ptCaminho === pts.length - 1 ? tr.b : null;
+          if (ponta) { ponta.transf.x += dx; ponta.transf.y += dy; }
+          ultimo = agora;
+          return;
+        }
         if (peca) {
           const agora = noNivel(ed, p), t = chaveEditavel(ed).transf;
           t.x += agora.x - ultimo.x; t.y += agora.y - ultimo.y; ultimo = agora;
@@ -147,28 +199,23 @@ export const ferramentas = {
   })(),
 
   // Caneta Bézier: clique cria um ponto reto; clique e arraste cria um ponto
-  // com alça (curva). Clicar no primeiro ponto fecha; Enter ou Esc termina.
-  caneta: (() => {
-    let pts = [], puxando = false;
-    const terminar = (ed, fechado) => { if (pts.length >= 2) adicionar(ed, novaForma(ed, pts, fechado)); pts = []; };
-    return {
-      baixo(ed, p) {
-        if (!pts.length && naPeca(ed)) return;
-        const l = local(ed, p);
-        if (pts.length > 2 && dist(l, pts[0]) < 8) return terminar(ed, true);
-        pts.push(ponto(l.x, l.y)); puxando = true;
-      },
-      arrastar(ed, p) { if (!puxando) return; const l = local(ed, p), u = pts.at(-1); u.hx = (l.x - u.x) / 3; u.hy = (l.y - u.y) / 3; },
-      cima() { puxando = false; },
-      terminar(ed) { terminar(ed, false); },
-      pendente: () => pts.length > 0,
-      previa(ctx) {
-        if (!pts.length) return;
-        caminho(ctx, { pts, fechado: false }); ctx.stroke();
-        pts.forEach((q) => ctx.strokeRect(q.x - 3, q.y - 3, 6, 6));
-      },
-    };
-  })(),
+  // com alça (curva). Clicar no primeiro ponto fecha; Enter, Esc ou clicar de
+  // novo no último ponto termina.
+  caneta: canetaBezier({
+    comecar: (ed) => !naPeca(ed),
+    converter: local,
+    fechar: true,
+    terminar: (ed, pts, fechado) => adicionar(ed, novaForma(ed, pts, fechado)),
+  }),
+
+  // Caminho de movimento: a mesma caneta, mas os pontos ficam no nível (fora
+  // da camada) e viram o caminho do trecho atual (main.js: ed.definirCaminho).
+  caminho: canetaBezier({
+    comecar: (ed) => ed.podeDesenharCaminho(),
+    converter: noNivel,
+    noNivel: true,
+    terminar: (ed, pts) => ed.definirCaminho(pts),
+  }),
 
   // Pincel: guarda os pontos do traço e calcula alças suaves (Catmull-Rom).
   pincel: (() => {

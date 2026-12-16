@@ -74,6 +74,13 @@
           <option value="continuidade">Continuidade (passa do ponto)</option>
         </select>
       </label>
+      <!-- Caminho de movimento do trecho atual -->
+      <div id="campos-caminho">
+        <p class="rotulo" id="caminho-dica"></p>
+        <button id="desenhar-caminho" title="Desenhe com cliques (arraste para curvar) a curva que a camada vai seguir até a próxima chave">Desenhar caminho</button>
+        <label class="linha-check"><input type="checkbox" id="orientar"> Orientar pelo caminho</label>
+        <button id="apagar-caminho" title="A camada volta a ir em linha reta">Apagar caminho</button>
+      </div>
       <!-- Só quando a chave mostra uma peça -->
       <div id="campos-peca" hidden>
         <p class="rotulo">Mostra a peça <strong id="peca-nome"></strong></p>
