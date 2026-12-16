@@ -35,25 +35,31 @@ export function novoIdPeca(pecas = {}) {
   return 'p' + n;
 }
 
+// Por que a chave em vigor no quadro q não pode virar peça (texto), ou null.
+export function motivoParaNaoTransformar(camada, q) {
+  const chave = camada?.chaves[chaveAntes(camada, q)];
+  if (!chave) return 'Esta camada não tem quadro-chave aqui.';
+  if (chave.peca) return 'Esta chave já mostra uma peça.';
+  if (!chave.formas.length) return 'Não há desenho nesta chave para virar peça.';
+  return null;
+}
+
 // "Transformar em peça": o desenho da chave em vigor da camada vira uma peça
 // nova de 1 quadro, com origem no centro do desenho, e a chave passa a
 // mostrar a peça. As formas ficam nas mesmas coordenadas e o pivô (origem)
-// é o mesmo centro de antes, então nada muda na tela. Outras chaves da camada
-// com exatamente o mesmo desenho também passam a mostrar a peça, para não
-// quebrar uma interpolação de movimento. Devolve o id, ou um texto de erro.
-export function transformarEmPeca(projeto, alvo, camada, q) {
-  const i = chaveAntes(camada, q), chave = camada.chaves[i];
-  if (!chave) return { erro: 'Esta camada não tem quadro-chave aqui.' };
-  if (chave.peca) return { erro: 'Esta chave já mostra uma peça.' };
-  if (!chave.formas.length) return { erro: 'Não há desenho nesta chave para virar peça.' };
+// é o mesmo centro de antes, então a chave aparece igual. Só essa chave muda
+// (outras chaves com o mesmo desenho continuam com formas: trocá-las quebraria
+// a interpolação de forma com as vizinhas). Devolve { id } ou { erro }.
+export function transformarEmPeca(projeto, camada, q) {
+  const erro = motivoParaNaoTransformar(camada, q), chave = camada.chaves[chaveAntes(camada, q)];
+  if (erro) return { erro };
   projeto.pecas ??= {};
-  const id = novoIdPeca(projeto.pecas), desenho = JSON.stringify(chave.formas);
+  const id = novoIdPeca(projeto.pecas);
   const peca = { nome: 'Peça ' + id.slice(1), origem: centro(chave.formas), quadros: 1, camadas: [novaCamada('Camada 1')] };
   peca.camadas[0].chaves[0] = novaChave(copiar(chave.formas));
   projeto.pecas[id] = peca;
-  for (const ch of Object.values(camada.chaves)) {
-    if (!ch.peca && JSON.stringify(ch.formas) === desenho) { ch.formas = []; ch.peca = { id, inicio: 0, modo: 'repete' }; }
-  }
+  chave.formas = [];
+  chave.peca = { id, inicio: 0, modo: 'repete' };
   return { id };
 }
 

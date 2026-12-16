@@ -138,20 +138,22 @@ test('SVG com peça: <g> aninhados e opacidade multiplicada', () => {
   assert.doesNotMatch(s, /<symbol|<use/);
 });
 
-test('transformar em peça não muda nada na tela e liga chaves com o mesmo desenho', () => {
+test('transformar em peça não muda nada na tela', () => {
   const p = novoProjeto(), c = p.camadas[0], bola = () => [elipse(50, 50, 10, 10, { preench: '#ff0000' })];
   c.chaves[0] = { ...novaChave(bola()), interpolar: true };
+  c.chaves[0].transf.rot = 30;
   c.chaves[10] = novaChave(bola());
   c.chaves[10].transf = { x: 80, y: 0, rot: 90, escala: 2, alfa: 1 };
-  c.chaves[20] = novaChave([retangulo(0, 0, 5, 5)]);
-  const antes = [0, 5, 10, 20].map((q) => pontosNaTela(p, q));
-  const { id } = transformarEmPeca(p, p, c, 3);
+  const antes = [0, 5, 10].map((q) => pontosNaTela(p, q));
+  const { id } = transformarEmPeca(p, c, 3);
   assert.equal(id, 'p1');
   assert.deepEqual(p.pecas.p1.origem, { x: 50, y: 50 });
   assert.equal(p.pecas.p1.quadros, 1);
-  assert.deepEqual([c.chaves[0].peca?.id, c.chaves[10].peca?.id, c.chaves[20].peca], ['p1', 'p1', undefined]);
-  assert.deepEqual([0, 5, 10, 20].map((q) => pontosNaTela(p, q)), antes);
-  assert.match(transformarEmPeca(p, p, c, 3).erro, /já mostra uma peça/);
+  assert.deepEqual(c.chaves[0].formas, []);
+  assert.equal(c.chaves[10].peca, undefined, 'só a chave em vigor muda');
+  assert.deepEqual([0, 5, 10].map((q) => pontosNaTela(p, q)), antes);
+  assert.match(transformarEmPeca(p, c, 3).erro, /já mostra uma peça/);
+  assert.match(transformarEmPeca(p, novaCamada('x'), 0).erro, /Não há desenho/);
   assert.ok(pecaUsada(p, 'p1'));
 });
 

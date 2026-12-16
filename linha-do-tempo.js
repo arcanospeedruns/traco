@@ -1,6 +1,8 @@
 // Linha do tempo: uma linha por camada, uma célula por quadro.
 // Bolinha = quadro-chave (vazada se não tem desenho); cinza = o quadro repete
-// a chave anterior; colorido = interpolação até a próxima chave.
+// a chave anterior; colorido = interpolação até a próxima chave; quadros que
+// mostram uma peça ficam com outra cor. Dentro de uma peça, mostra as
+// camadas e os quadros da peça (ed.alvo()).
 import { indices, chaveAntes, chaveDepois } from './projeto.js';
 
 export const LARGURA_CELULA = 14;
@@ -14,13 +16,13 @@ function el(tag, classe, texto) {
 
 export function montarLinhaDoTempo(raiz, ed) {
   raiz.replaceChildren();
-  const { projeto } = ed;
+  const alvo = ed.alvo();
 
   // Régua com os números dos quadros.
   const regua = el('div', 'linha regua');
   regua.append(el('div', 'nome-camada', ''));
   const numeros = el('div', 'celulas');
-  for (let q = 0; q < projeto.quadros; q++) {
+  for (let q = 0; q < alvo.quadros; q++) {
     const c = el('div', 'celula', (q + 1) % 5 === 0 || q === 0 ? String(q + 1) : '');
     c.onclick = () => ed.irPara(q, ed.camada);
     numeros.append(c);
@@ -28,7 +30,7 @@ export function montarLinhaDoTempo(raiz, ed) {
   regua.append(numeros);
   raiz.append(regua);
 
-  projeto.camadas.forEach((camada, n) => {
+  alvo.camadas.forEach((camada, n) => {
     const linha = el('div', 'linha' + (n === ed.camada ? ' atual' : ''));
 
     const nome = el('div', 'nome-camada');
@@ -45,11 +47,11 @@ export function montarLinhaDoTempo(raiz, ed) {
 
     const celulas = el('div', 'celulas');
     const chaves = indices(camada);
-    for (let q = 0; q < projeto.quadros; q++) {
+    for (let q = 0; q < alvo.quadros; q++) {
       const c = el('div', 'celula');
-      const i = chaveAntes(camada, q), chave = camada.chaves[i];
-      if (chaves.includes(q)) c.classList.add(chave.formas.length ? 'chave' : 'chave-vazia');
-      if (i >= 0 && chave.formas.length) c.classList.add('ocupado');
+      const i = chaveAntes(camada, q), chave = camada.chaves[i], cheia = i >= 0 && (chave.formas.length || chave.peca);
+      if (chaves.includes(q)) c.classList.add(cheia ? 'chave' : 'chave-vazia');
+      if (cheia) c.classList.add(chave.peca ? 'peca' : 'ocupado');
       if (i >= 0 && chave.interpolar && chaveDepois(camada, q) >= 0) c.classList.add('interp');
       c.onclick = () => ed.irPara(q, n);
       celulas.append(c);

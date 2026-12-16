@@ -46,7 +46,11 @@
       <label class="mini" title="Sem preenchimento"><input type="checkbox" id="sem-preench"> vazio</label>
     </aside>
 
-    <main class="palco-area"><canvas id="palco"></canvas></main>
+    <main class="palco-area">
+      <!-- Dentro de uma peça: Cena › Peça (clique para voltar) -->
+      <nav id="trilha" hidden></nav>
+      <canvas id="palco"></canvas>
+    </main>
 
     <aside class="propriedades">
       <h3>Traço</h3>
@@ -69,6 +73,31 @@
           <option value="continuidade">Continuidade (passa do ponto)</option>
         </select>
       </label>
+      <!-- Só quando a chave mostra uma peça -->
+      <div id="campos-peca" hidden>
+        <p class="rotulo">Mostra a peça <strong id="peca-nome"></strong></p>
+        <label>Tempo da peça
+          <select id="peca-modo">
+            <option value="repete">Repetir sem parar</option>
+            <option value="uma-vez">Tocar uma vez e parar</option>
+            <option value="parada">Ficar parada num quadro</option>
+          </select>
+        </label>
+        <label>Começa no quadro <input type="number" id="peca-inicio" min="1"></label>
+        <button id="editar-peca" title="Também: dois cliques na peça">Editar peça</button>
+      </div>
+
+      <!-- Só com uma peça aberta -->
+      <div id="secao-peca" hidden>
+        <h3>Peça aberta</h3>
+        <label>Nome <input type="text" id="peca-titulo"></label>
+        <label>Quadros <input type="number" id="peca-quadros" min="1" max="2000"></label>
+      </div>
+
+      <h3>Peças</h3>
+      <p id="sem-pecas" class="rotulo">Uma peça é um desenho que se reaproveita e tem linha do tempo própria (uma asa batendo, um olho piscando). Desenhe e aperte F8.</p>
+      <ul id="lista-pecas"></ul>
+      <button id="transformar" title="O desenho da camada atual vira uma peça (F8)">Transformar em peça (F8)</button>
 
       <h3>Projeto</h3>
       <label>Largura <input type="number" id="largura" min="16" max="4096"></label>
