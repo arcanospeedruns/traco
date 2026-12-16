@@ -120,6 +120,13 @@ export function carregarProjeto(entrada) {
     return padraoCor;
   }
 
+  // Ponto de forma ou de caminho: alças que faltam viram 0; ex/ey só juntos.
+  function lerPonto({ ex, ey, ...pt }) {
+    const r = { ...pt, hx: ehNumero(pt.hx) ? pt.hx : 0, hy: ehNumero(pt.hy) ? pt.hy : 0 };
+    if (ehNumero(ex) && ehNumero(ey)) Object.assign(r, { ex, ey });
+    return r;
+  }
+
   function chave(ch, lugar) {
     const transf = novaTransf();
     for (const k in transf) {
@@ -135,19 +142,21 @@ export function carregarProjeto(entrada) {
       const fl = `${lugar}, forma ${j + 1}`;
       if (!ehObjeto(f) || !Array.isArray(f.pts) || !f.pts.length) return avisar(fl, 'sem pontos; foi descartada.');
       if (!f.pts.every((pt) => ehObjeto(pt) && ehNumero(pt.x) && ehNumero(pt.y))) return avisar(fl, 'tem pontos sem posição; foi descartada.');
-      const pts = f.pts.map(({ ex, ey, ...pt }) => {
-        const r = { ...pt, hx: ehNumero(pt.hx) ? pt.hx : 0, hy: ehNumero(pt.hy) ? pt.hy : 0 };
-        if (ehNumero(ex) && ehNumero(ey)) Object.assign(r, { ex, ey });
-        return r;
-      });
       formas.push({
-        ...f, pts, fechado: f.fechado === true,
+        ...f, pts: f.pts.map(lerPonto), fechado: f.fechado === true,
         traco: cor(f.traco, '#000000', true, fl, 'cor do traço'),
         preench: cor(f.preench, null, true, fl, 'cor de preenchimento'),
         esp: ehNumero(f.esp) && f.esp >= 0 ? f.esp : 2,
       });
     });
     const r = { ...ch, formas, transf, interpolar: ch.interpolar === true, suavizar };
+    // Caminho de movimento: precisa de 2 pontos com posição; senão sai (a
+    // camada volta a andar em linha reta).
+    if (ch.caminho !== undefined) {
+      const cam = ch.caminho, pts = ehObjeto(cam) && Array.isArray(cam.pts) ? cam.pts : [];
+      if (pts.length >= 2 && pts.every((pt) => ehObjeto(pt) && ehNumero(pt.x) && ehNumero(pt.y))) r.caminho = { ...cam, pts: pts.map(lerPonto), orientar: cam.orientar === true };
+      else { avisar(lugar, 'caminho de movimento ilegível (precisa de ao menos 2 pontos com x e y); foi descartado.'); delete r.caminho; }
+    }
     if (ch.peca !== undefined) {
       if (!ehObjeto(ch.peca) || typeof ch.peca.id !== 'string') { avisar(lugar, 'peça ilegível; a chave ficou sem ela.'); delete r.peca; return r; }
       let modo = ch.peca.modo ?? 'repete', inicio = ch.peca.inicio ?? 0;

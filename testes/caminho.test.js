@@ -7,6 +7,10 @@ import { estadoCamada, matriz, SUAVIZACOES } from '../render.js';
 import { aplicar } from '../matriz.js';
 import { novaCamada, novaChave } from '../projeto.js';
 import { elipse, K_CIRCULO } from '../formas.js';
+import { carregarProjeto } from '../carregar.js';
+import { validarProjeto } from '../validar.js';
+import { quadroSVG } from '../svg.js';
+import { ARQUIVOS_TOCADOR, juntarCodigo } from '../exportar.js';
 
 const perto = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} deveria ser ${b}`);
 const p = (x, y, hx = 0, hy = 0) => ({ x, y, hx, hy });
@@ -121,3 +125,56 @@ test('desvio é zero nas pontas', () => {
   for (const t of [0, 1]) for (const v of Object.values(desvioCaminho(cam, t))) perto(v, 0, 1e-9);
 });
 
+
+// Projeto pequeno com uma camada que segue a meia volta (deslocada para caber no palco).
+function projetoComCaminho() {
+  const c = camadaComCaminho('linear', true);
+  return { versao: 1, largura: 300, altura: 200, fps: 12, quadros: 11, fundo: '#ffffff', camadas: [c] };
+}
+
+test('abrir: caminho bom fica, caminho ilegível sai com aviso', () => {
+  const p = projetoComCaminho();
+  p.camadas[0].chaves[0].caminho.pts[1] = { x: 0, y: 100, hx: -55.23 }; // hy falta: vira 0
+  const { projeto, avisos } = carregarProjeto(JSON.stringify(p));
+  assert.deepEqual(avisos, []);
+  assert.equal(projeto.camadas[0].chaves[0].caminho.pts[1].hy, 0);
+  assert.equal(projeto.camadas[0].chaves[0].caminho.orientar, true);
+  for (const ruim of [{ pts: [{ x: 0, y: 0 }] }, { pts: 'abc' }, 7, { pts: [{ x: 0, y: 0 }, { x: 'a', y: 1 }] }]) {
+    const q = projetoComCaminho();
+    q.camadas[0].chaves[0].caminho = ruim;
+    const r = carregarProjeto(q);
+    assert.deepEqual(r.avisos, ['C, Quadro 1: caminho de movimento ilegível (precisa de ao menos 2 pontos com x e y); foi descartado.']);
+    assert.equal(r.projeto.camadas[0].chaves[0].caminho, undefined);
+  }
+});
+
+test('validar estrito: caminho certo passa; erros com o lugar exato', () => {
+  assert.deepEqual(validarProjeto(projetoComCaminho()), []);
+  const p = projetoComCaminho(), cam = p.camadas[0].chaves[0].caminho;
+  cam.orientar = 'sim'; cam.cor = 'azul'; cam.pts[2].hx = '1';
+  assert.deepEqual(validarProjeto(p).sort(), [
+    'camadas[0].chaves.0.caminho.cor: campo desconhecido (aceitos: pts, orientar)',
+    'camadas[0].chaves.0.caminho.orientar: deve ser true ou false',
+    'camadas[0].chaves.0.caminho.pts[2].hx: deve ser número',
+  ]);
+  cam.pts = [cam.pts[0]];
+  assert.ok(validarProjeto(p).includes('camadas[0].chaves.0.caminho.pts: deve ser uma lista com ao menos 2 pontos {x, y, hx, hy}'));
+});
+
+test('SVG segue o caminho (o caminho em si não aparece)', () => {
+  const p = projetoComCaminho(), s = quadroSVG(p, 5);
+  // No quadro 5: pivô em (0, 100), girado 90°: matriz(0 1 −1 0 0 100).
+  assert.match(s, /<g transform="matrix\(0 1 -1 0 0 100\)">/);
+  assert.equal((s.match(/<path /g) || []).length, 1);
+});
+
+test('HTML exportado: o código juntado segue o caminho', () => {
+  const codigo = juntarCodigo(ARQUIVOS_TOCADOR.map((u) => readFileSync(new URL('../' + u, import.meta.url), 'utf8')));
+  const nomes = [...codigo.matchAll(/^(?:async )?(?:function\*?|const|let|var|class) +([\w$]+)/gm)].map((m) => m[1]);
+  assert.deepEqual(nomes.filter((n, i) => nomes.indexOf(n) !== i), []);
+  const transformacoes = [];
+  const ctx = new Proxy({}, { get: (_, k) => (k === 'transform' ? (...a) => transformacoes.push(a) : () => {}), set: () => true });
+  new Function(codigo + '\nreturn desenharQuadro;')()(ctx, projetoComCaminho(), 5);
+  const [a, b, c, d, e, f] = transformacoes[0];
+  perto(a, 0, 1e-3); perto(b, 1, 1e-3); perto(e, 0, 0.05); perto(f, 100, 0.05);
+});
