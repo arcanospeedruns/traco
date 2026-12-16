@@ -28,6 +28,7 @@ o formato exato descrito aqui (útil para quem gera arquivos).
 | `fundo` | cor `"#rrggbb"` | não | `"#ffffff"` |
 | `versao` | `1` (versão do formato) | não | `1` |
 | `camadas` | lista de camadas (ao menos 1) | sim | |
+| `pecas` | objeto `{ "id": peça }` (veja Peças) | não | `{}` |
 
 A camada 0 fica **na frente**; a última fica no fundo.
 
@@ -51,6 +52,7 @@ são inteiros de 0 a `quadros - 1`, escritos como texto (`"0"`, `"12"`).
 | `transf` | objeto transformação | tudo neutro |
 | `interpolar` | true/false: anima até a próxima chave | `false` |
 | `suavizar` | nome da suavização (tabela abaixo) | `"linear"` |
+| `peca` | instância de peça (veja Peças); com ela, `formas` fica `[]` | nenhuma |
 
 `transf` (todos opcionais, pode escrever só os que mudam):
 
@@ -127,6 +129,49 @@ cada quadro `q` entre as duas usa `t = suavizar((q − A) / (B − A))`:
 - Sem `interpolar`, a chave A fica parada até o quadro B − 1.
 
 Para um ciclo (loop) num jogo, faça a última chave igual à primeira.
+
+## Peças
+
+Uma peça é um desenho reutilizável com **linha do tempo própria** (uma asa
+batendo, um olho piscando). Fica em `pecas`, com um id que não muda quando
+ela é renomeada:
+
+| Campo | Tipo | Padrão |
+|---|---|---|
+| `nome` | texto | o id |
+| `origem` | `{ x, y }`: pivô da peça, nas coordenadas dela | `{ x: 0, y: 0 }` |
+| `quadros` | inteiro ≥ 1 | obrigatório |
+| `camadas` | lista de camadas, iguais às do projeto | obrigatório |
+
+As chaves das camadas de uma peça vão de 0 a `quadros - 1` da peça. Uma
+chave (da cena ou de outra peça) mostra uma peça com `peca`:
+
+| Campo | Significado | Padrão |
+|---|---|---|
+| `id` | id da peça em `pecas` | obrigatório |
+| `inicio` | quadro da peça (contando do 0) mostrado no quadro da chave | `0` |
+| `modo` | `"repete"`, `"uma-vez"` ou `"parada"` | `"repete"` |
+
+- **Tempo de dentro**: no quadro `q` da camada, com a chave no quadro `k`, a
+  peça mostra o quadro `inicio + (q − k)`. Em `"repete"` volta ao 0 depois do
+  último (resto da divisão por `quadros`); em `"uma-vez"` para no último; em
+  `"parada"` fica sempre em `inicio`.
+- **Transformação**: a `transf` da chave move a peça inteira. O pivô é a
+  `origem` da peça (fixo, não o centro do desenho), para a rotação não tremer
+  quando o desenho de dentro muda.
+- **Interpolação**: entre duas chaves que mostram a mesma peça, só a `transf`
+  é misturada; o tempo de dentro continua contando da chave A. Se B mostra
+  outra peça ou formas, aparece A (a `transf` continua animando).
+- **Opacidade**: multiplica pela das camadas de dentro.
+- Uma peça pode mostrar outras peças, mas **nunca ela mesma** (direta ou
+  indiretamente). Ao abrir, a instância que fecha um ciclo é retirada com
+  aviso, e uma instância de peça que não existe também. Por segurança o
+  desenho não desce mais que 8 peças.
+- No SVG, cada instância vira um `<g transform>` com as camadas da peça
+  dentro (sem `<symbol>`/`<use>`).
+
+Exemplo: `exemplos/peca.json` (um passarinho batendo a asa em ciclo
+atravessa a cena; um segundo, menor, usa a mesma peça com `inicio` 3).
 
 ## Atlas da folha de sprites
 

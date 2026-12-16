@@ -17,7 +17,8 @@ Abra o endereço que aparecer (algo como `http://localhost:3000`). Sem Node,
 navegador enquanto você mexe; para levar para outro lugar use **Salvar**, que
 baixa um arquivo `.traco.json`, e **Abrir** para continuar depois.
 
-Para ver um exemplo pronto, abra `exemplos/bola.json` (uma bola quicando).
+Para ver exemplos prontos, abra `exemplos/bola.json` (uma bola quicando) ou
+`exemplos/peca.json` (passarinhos que batem as asas enquanto voam).
 
 ## Ferramentas
 
@@ -59,12 +60,41 @@ no painel da direita.
 | ← → ou , . | Quadro anterior / próximo |
 | Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) | Desfazer / refazer |
 | F6 / F7 / Shift+F6 | Quadro-chave / chave vazia / apagar chave |
+| F8 | Transformar em peça |
+| Esc | Sair da peça aberta |
+
+## Peças
+
+Uma peça é um desenho que se reaproveita e tem a **própria linha do tempo**:
+anime a asa batendo uma vez dentro da peça e depois só mova o passarinho
+pela cena; a asa continua batendo sozinha.
+
+- **Transformar em peça** (F8): o desenho da camada atual vira uma peça. Ela
+  aparece na lista **Peças**, no painel da direita.
+- **Editar por dentro**: dois cliques na peça (com Selecionar ou Mover) ou
+  o botão **Editar peça**. A cena fica clarinha por baixo, para você
+  desenhar no lugar certo. Lá dentro há camadas, quadros-chave e papel
+  vegetal como na cena; o número de quadros da peça fica em **Peça aberta**.
+  Volte pela trilha em cima do palco (Cena › Nome) ou com Esc.
+- **Usar de novo**: arraste a peça da lista para o palco, ou clique em
+  **Pôr**. Ela entra numa camada nova, no quadro atual. Mudou a peça, mudam
+  todas as cópias.
+- **Mover e animar**: com Selecionar ou Mover, arraste a peça inteira. A
+  interpolação anima posição, rotação (em volta da origem da peça), escala e
+  opacidade, como numa camada comum.
+- **Tempo da peça** (painel da direita, com a chave da peça escolhida):
+  repetir sem parar, tocar uma vez e parar, ou ficar parada num quadro; e em
+  que quadro da peça ela começa (bom para duas cópias não baterem as asas
+  juntas).
+- Na lista: dois cliques no nome renomeia; × apaga uma peça que não está em
+  uso.
 
 ## Exportar
 
 - **Vídeo**: arquivo WebM, no ritmo de quadros por segundo do projeto.
 - **HTML**: uma página que toca a animação sozinha, para pôr num site.
-- **PNG** e **SVG**: o quadro atual como imagem (SVG continua vetorial).
+- **PNG** e **SVG**: o quadro atual da cena como imagem (SVG continua
+  vetorial), mesmo com uma peça aberta.
 - **Folha de sprites (para jogos)**: todos os quadros numa imagem só, em
   grade, mais um arquivo que diz onde está cada quadro. Antes de exportar dá
   para escolher colunas, quais quadros e se o fundo vai junto, e ver o
