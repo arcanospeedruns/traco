@@ -143,7 +143,10 @@ for (const k of ['largura', 'altura', 'fps', 'quadros']) {
   $('#' + k).onchange = (e) => {
     const v = Math.round(Number(e.target.value));
     if (!(v >= Number(e.target.min) && v <= Number(e.target.max))) return preencherPainel();
-    ed.antesDeMudar(); ed.projeto[k] = v; ed.q = Math.min(ed.q, ed.projeto.quadros - 1); ed.atualizar();
+    ed.antesDeMudar(); ed.projeto[k] = v; ed.q = Math.min(ed.q, ed.projeto.quadros - 1);
+    // Chaves depois do último quadro não aparecem e o arquivo não valida: saem (Ctrl+Z traz de volta).
+    if (k === 'quadros') for (const c of ed.projeto.camadas) for (const n in c.chaves) if (Number(n) >= v) delete c.chaves[n];
+    ed.atualizar();
   };
 }
 $('#fundo').onchange = (e) => { ed.antesDeMudar(); ed.projeto.fundo = e.target.value; ed.atualizar(); };

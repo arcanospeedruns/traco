@@ -1,5 +1,6 @@
 // Salvar, abrir e exportar (vídeo WebM, página HTML, imagem PNG).
 import { desenharQuadro } from './render.js';
+import { validarProjeto, completarProjeto } from './validar.js';
 
 export function baixar(nome, blob) {
   const a = document.createElement('a');
@@ -20,8 +21,9 @@ export function abrirProjeto() {
     input.onchange = async () => {
       try {
         const p = JSON.parse(await input.files[0].text());
-        if (!Array.isArray(p.camadas)) throw new Error('Arquivo não é um projeto do Traço.');
-        resolve(p);
+        const erros = validarProjeto(p);
+        if (erros.length) throw new Error('Arquivo não é um projeto válido do Traço:\n' + erros.slice(0, 10).join('\n') + (erros.length > 10 ? `\n(e mais ${erros.length - 10})` : ''));
+        resolve(completarProjeto(p));
       } catch (e) { reject(e); }
     };
     input.click();
