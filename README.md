@@ -17,8 +17,9 @@ Abra o endereço que aparecer (algo como `http://localhost:3000`). Sem Node,
 navegador enquanto você mexe; para levar para outro lugar use **Salvar**, que
 baixa um arquivo `.traco.json`, e **Abrir** para continuar depois.
 
-Para ver exemplos prontos, abra `exemplos/bola.json` (uma bola quicando) ou
-`exemplos/peca.json` (passarinhos que batem as asas enquanto voam).
+Para ver exemplos prontos, abra `exemplos/bola.json` (uma bola quicando),
+`exemplos/peca.json` (passarinhos que batem as asas enquanto voam) ou
+`exemplos/caminho.json` (um avião de papel que dá uma volta no ar).
 
 ## Ferramentas
 
@@ -55,6 +56,33 @@ no painel da direita.
   lista fica na frente. Clique no nome para renomear e na bolinha para
   esconder.
 - **Papel vegetal**: mostra clarinhos os dois quadros antes e os dois depois.
+
+### Caminho de movimento
+
+Para a camada fazer uma curva (um avião dando uma volta, uma bola num arco)
+em vez de ir em linha reta até a próxima chave:
+
+1. Na primeira chave, marque **Interpolar até a próxima chave** (precisa
+   haver uma chave depois).
+2. Clique em **Desenhar caminho** no painel da direita e desenhe no palco
+   como com a caneta: clique põe um ponto, clique e arraste faz curva. Enter
+   (ou clicar de novo no último ponto) termina.
+3. Pronto: a camada passa a sair do começo do caminho na primeira chave e
+   chegar ao fim dele na segunda. Ou seja, **as duas chaves vão para as
+   pontas do que você desenhou** (se desenhou de trás para a frente, o
+   Traço percebe e vira o caminho). A velocidade ao longo da curva é
+   constante, e a suavização escolhida continua valendo.
+
+O caminho aparece tracejado em azul quando a camada está escolhida (nunca
+nos vídeos e arquivos exportados), e um risco azul na linha do tempo marca
+o trecho. Com a seta (Selecionar), arraste os quadradinhos azuis para
+ajustar: os do meio mudam a curva; os das pontas levam a chave junto, e
+mover a camada numa das chaves leva a ponta junto. **Orientar pelo
+caminho** faz a camada girar acompanhando a curva (o bico do avião aponta
+para onde ele vai). **Apagar caminho** volta à linha reta, com as chaves
+onde estão. Um quadro-chave novo no meio do trecho divide o caminho em dois
+sem mudar o movimento. Também funciona com peças. Veja
+`exemplos/caminho.json`.
 
 | Atalho | Ação |
 |---|---|

@@ -53,6 +53,7 @@ são inteiros de 0 a `quadros - 1`, escritos como texto (`"0"`, `"12"`).
 | `interpolar` | true/false: anima até a próxima chave | `false` |
 | `suavizar` | nome da suavização (tabela abaixo) | `"linear"` |
 | `peca` | instância de peça (veja Peças); com ela, `formas` fica `[]` | nenhuma |
+| `caminho` | caminho de movimento até a próxima chave (veja Caminho de movimento) | nenhum |
 
 `transf` (todos opcionais, pode escrever só os que mudam):
 
@@ -129,6 +130,40 @@ cada quadro `q` entre as duas usa `t = suavizar((q − A) / (B − A))`:
 - Sem `interpolar`, a chave A fica parada até o quadro B − 1.
 
 Para um ciclo (loop) num jogo, faça a última chave igual à primeira.
+
+## Caminho de movimento
+
+Com `caminho` numa chave A que tem `interpolar: true`, a camada (formas ou
+peça) vai até a chave B seguindo uma curva em vez da linha reta.
+
+| Campo | Tipo | Padrão |
+|---|---|---|
+| `pts` | lista de pontos (ao menos 2), iguais aos das formas, nas coordenadas do nível (cena ou peça) | obrigatório |
+| `orientar` | true/false: gira a camada pela direção do caminho | `false` |
+
+O caminho é sempre aberto. Em cada quadro entre A e B:
+
+1. `t = suavizar((q − A) / (B − A))`, como sempre.
+2. `t` vira uma fração do **comprimento** do caminho: o ponto do caminho a
+   `t·comprimento` do começo (velocidade constante ao longo da curva; a
+   suavização continua valendo). `t` fora de 0 a 1 (antecipação,
+   continuidade) segue reto na direção da ponta.
+3. `x`/`y` misturados de A a B, como sempre, **mais** a diferença entre esse
+   ponto e a reta entre as pontas do caminho. Com `orientar`, `rot` também
+   soma o quanto a direção virou além do giro de ponta a ponta.
+
+Nos quadros A e B não há diferença: valem as chaves. Se o começo do caminho
+está no pivô da camada na chave A e o fim no pivô na chave B (o editor deixa
+assim), o pivô anda exatamente sobre a curva. O editor também faz, com
+`orientar`, `rot` de B = `rot` de A + quanto o caminho vira, para não haver
+pulo no quadro B. Sem `interpolar` ou sem chave depois, `caminho` é guardado
+mas não muda nada. O caminho não aparece no desenho nem nas exportações.
+
+Ao abrir, um `caminho` sem 2 pontos com `x`/`y` numéricos é retirado com
+aviso (a camada volta a ir reto).
+
+Exemplo: `exemplos/caminho.json` (um avião de papel dá uma volta orientado
+pelo caminho; uma bola pula num arco).
 
 ## Peças
 
