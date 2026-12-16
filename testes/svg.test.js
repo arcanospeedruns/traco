@@ -56,6 +56,7 @@ test('folha: grade e atlas no formato JSON Hash', () => {
   assert.deepEqual(q3.sourceSize, { w: 100, h: 50 });
   assert.deepEqual(a.meta.size, { w: f.largura, h: f.altura });
   assert.equal(a.meta.image, 'bola.png');
+  assert.equal(a.animations.bola.length, 10);
   assert.deepEqual(a.meta.frameTags, [{ name: 'bola', from: 0, to: 9, direction: 'forward' }]);
   // Nenhum quadro passa da imagem nem encosta em outro.
   for (const { frame: r } of Object.values(a.frames)) assert.ok(r.x + r.w <= f.largura && r.y + r.h <= f.altura);

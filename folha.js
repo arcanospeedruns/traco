@@ -21,8 +21,10 @@ export function montarFolha(projeto, { nome = 'animacao', imagem = nome + '.png'
       duration: Math.round(1000 / fps),
     };
   }
+  // "animations" é lido pelo PixiJS (AnimatedSprite); o Phaser ignora.
   const atlas = {
     frames,
+    animations: { [nome]: Object.keys(frames) },
     meta: {
       app: 'Traço', version: '1.0', image: imagem, format: 'RGBA8888',
       size: { w: cols * w, h: linhas * h }, scale: '1',
