@@ -1,5 +1,6 @@
-// Salvar, abrir e exportar (vídeo WebM, página HTML, imagem PNG).
-import { desenharQuadro } from './render.js';
+// Salvar, abrir e exportar (vídeo WebM, página HTML, imagem PNG, folha de sprites).
+import { desenharQuadro, desenharCamadas } from './render.js';
+import { montarFolha } from './folha.js';
 import { validarProjeto, completarProjeto } from './validar.js';
 
 export function baixar(nome, blob) {
@@ -31,6 +32,24 @@ export function abrirProjeto() {
 }
 
 export const exportarPNG = (canvas) => canvas.toBlob((b) => baixar('quadro.png', b));
+
+// Folha de sprites: todos os quadros numa grade PNG de fundo transparente e o
+// atlas JSON (folha.js, o mesmo da linha de comando) para Phaser/PixiJS.
+export function exportarFolha(projeto, nome = 'animacao') {
+  const f = montarFolha(projeto, { nome });
+  const canvas = document.createElement('canvas');
+  canvas.width = f.largura; canvas.height = f.altura;
+  const ctx = canvas.getContext('2d');
+  for (const { q, x, y } of f.posicoes) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, x, y);
+    ctx.beginPath(); ctx.rect(0, 0, projeto.largura, projeto.altura); ctx.clip();
+    desenharCamadas(ctx, projeto, q);
+    ctx.restore();
+  }
+  baixar(nome + '.json', new Blob([JSON.stringify(f.atlas, null, 2)], { type: 'application/json' }));
+  canvas.toBlob((b) => baixar(nome + '.png', b));
+}
 
 // Vídeo: desenha cada quadro num canvas escondido e grava com o MediaRecorder
 // do navegador, no ritmo do fps do projeto.

@@ -3,7 +3,7 @@ import { novoProjeto, novaCamada, novaChave, chaveAntes, criarHistorico } from '
 import { desenharCamadas, estadoCamada, caminho } from './render.js';
 import { ferramentas, chaveEditavel, matrizAtual } from './ferramentas.js';
 import { montarLinhaDoTempo, moverAgulha } from './linha-do-tempo.js';
-import { salvarProjeto, abrirProjeto, exportarVideo, exportarHTML, exportarPNG } from './exportar.js';
+import { salvarProjeto, abrirProjeto, exportarVideo, exportarHTML, exportarPNG, exportarFolha } from './exportar.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -204,6 +204,7 @@ $('#desfazer').onclick = desfazer;
 $('#refazer').onclick = refazer;
 $('#exp-video').onclick = (e) => { e.target.disabled = true; e.target.textContent = 'Gravando…'; exportarVideo(ed.projeto, () => { e.target.disabled = false; e.target.textContent = 'Vídeo'; }); };
 $('#exp-html').onclick = () => exportarHTML(ed.projeto);
+$('#exp-folha').onclick = () => exportarFolha(ed.projeto);
 $('#exp-png').onclick = () => { const s = ed.sel; ed.sel = -1; desenhar(); exportarPNG(canvas); ed.sel = s; desenhar(); };
 
 // ---- Teclado ----
