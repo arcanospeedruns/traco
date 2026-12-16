@@ -2,7 +2,7 @@
 // O editor edita um "alvo": a cena (o projeto) ou uma peça aberta por dentro.
 // ed.alvo() devolve o alvo e ed.q/ed.camada são o quadro e a camada dele;
 // ed.pilha guarda o quadro e a camada de cada nível de fora.
-import { novoProjeto, novaCamada, novaChave, chaveAntes, criarHistorico, MODOS_PECA } from './projeto.js';
+import { novoProjeto, novaCamada, novaChave, chaveAntes, criarHistorico, MODOS_PECA, pecaDe } from './projeto.js';
 import { desenharCamadas, desenharCamada, desenharQuadro, estadoCamada, caminho, matriz } from './render.js';
 import { ferramentas, chaveEditavel, matrizAtual, estadoAtual, noNivel, naInstancia } from './ferramentas.js';
 import { transformarEmPeca, motivoParaNaoTransformar, podeInserir, pecaUsada, caixaInstancia, caixaCamadas } from './pecas.js';
@@ -124,7 +124,7 @@ function niveis() {
 // Depois de desfazer, apagar ou mudar quadros: tira da pilha peças que não
 // existem mais e põe cada quadro e camada dentro do seu nível.
 function ajustarNiveis() {
-  const k = ed.pilha.findIndex((t) => !ed.projeto.pecas?.[t.id]);
+  const k = ed.pilha.findIndex((t) => !pecaDe(ed.projeto.pecas, t.id));
   if (k >= 0) { ed.q = ed.pilha[k].q; ed.camada = ed.pilha[k].camada; ed.pilha.length = k; }
   let alvo = ed.projeto;
   for (const t of ed.pilha) { t.q = Math.min(t.q, alvo.quadros - 1); alvo = ed.projeto.pecas[t.id]; }
@@ -133,7 +133,7 @@ function ajustarNiveis() {
 }
 
 function entrarNaPeca(id, camada = -1) {
-  if (!ed.projeto.pecas?.[id]) return;
+  if (!pecaDe(ed.projeto.pecas, id)) return;
   ferramentas.caneta.terminar(ed);
   const c = ed.alvo().camadas[camada], e = c && estadoCamada(c, ed.q, ed.projeto.pecas);
   ed.pilha.push({ id, q: ed.q, camada });
@@ -175,14 +175,14 @@ function desenhar() {
   for (const n of ns.slice(0, -1)) {
     if (n.fora) continue;
     ctx.setTransform(...n.m);
-    for (let i = n.alvo.camadas.length - 1; i >= 0; i--) if (i !== n.camada) desenharCamada(ctx, n.alvo.camadas[i], n.q, 0.25, p.pecas);
+    for (let i = n.alvo.camadas.length - 1; i >= 0; i--) if (i !== n.camada) desenharCamada(ctx, n.alvo.camadas[i], n.q, p.pecas, 0.25);
   }
   ctx.setTransform(...nivel.m);
   // Papel vegetal: quadros vizinhos bem claros, por baixo do atual.
   if ($('#cebola').checked && !ed.tocando) {
-    for (const d of [-2, -1, 1, 2]) if (ed.q + d >= 0 && ed.q + d < alvo.quadros) desenharCamadas(ctx, alvo, ed.q + d, 0.3 / Math.abs(d), p.pecas);
+    for (const d of [-2, -1, 1, 2]) if (ed.q + d >= 0 && ed.q + d < alvo.quadros) desenharCamadas(ctx, alvo, ed.q + d, p.pecas, 0.3 / Math.abs(d));
   }
-  desenharCamadas(ctx, alvo, ed.q, 1, p.pecas);
+  desenharCamadas(ctx, alvo, ed.q, p.pecas);
   if (ed.tocando) return;
 
   // Por cima: forma selecionada e prévia da ferramenta, no espaço da camada.
@@ -260,7 +260,7 @@ function preencherPainel() {
   $('#suavizar').value = chave?.suavizar ?? 'linear';
   $('#interpolar').disabled = $('#suavizar').disabled = !chave;
   // Chave que mostra uma peça: como o tempo corre dentro dela.
-  const peca = chave?.peca && p.pecas?.[chave.peca.id];
+  const peca = chave?.peca && pecaDe(p.pecas, chave.peca.id);
   $('#campos-peca').hidden = !peca;
   if (peca) {
     $('#peca-nome').textContent = peca.nome;
@@ -373,7 +373,7 @@ function miniatura(peca) {
   if (!cx) return c;
   const m = c.getContext('2d'), w = Math.max(1, cx.x1 - cx.x0), h = Math.max(1, cx.y1 - cx.y0), s = Math.min(34 / w, 24 / h);
   m.setTransform(s, 0, 0, s, 20 - s * (cx.x0 + w / 2), 15 - s * (cx.y0 + h / 2));
-  desenharCamadas(m, peca, 0, 1, ed.projeto.pecas);
+  desenharCamadas(m, peca, 0, ed.projeto.pecas);
   return c;
 }
 
@@ -404,7 +404,7 @@ function apagarPeca(id) {
 // Põe a peça numa camada nova, no quadro atual, com a origem dela no ponto
 // (do palco) ou no meio do palco. Não deixa pôr uma peça dentro dela mesma.
 function porNoPalco(id, ponto) {
-  const peca = ed.projeto.pecas?.[id];
+  const peca = pecaDe(ed.projeto.pecas, id);
   if (!peca) return;
   if (!podeInserir(ed.projeto.pecas, id, ed.pilha.at(-1)?.id ?? null)) return mostrarAviso(`Não dá para pôr "${peca.nome}" aqui: ela ficaria dentro dela mesma.`);
   const l = noNivel(ed, ponto ?? { x: ed.projeto.largura / 2, y: ed.projeto.altura / 2 });

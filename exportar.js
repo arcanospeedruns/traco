@@ -47,7 +47,7 @@ export function exportarFolha(projeto, { nome = 'animacao', fundo = false, ...op
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, x, y);
     ctx.beginPath(); ctx.rect(0, 0, projeto.largura, projeto.altura); ctx.clip();
-    if (fundo) desenharQuadro(ctx, projeto, q); else desenharCamadas(ctx, projeto, q);
+    if (fundo) desenharQuadro(ctx, projeto, q); else desenharCamadas(ctx, projeto, q, projeto.pecas);
     ctx.restore();
   }
   return new Promise((resolve, reject) => canvas.toBlob((png) => {

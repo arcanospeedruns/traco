@@ -39,6 +39,10 @@ export const chaveDepois = (camada, q) => indices(camada).find((i) => i > q) ?? 
 
 export const copiar = (x) => structuredClone(x);
 
+// A peça de id "id" em pecas, ou undefined. Só conta o que está no próprio
+// objeto: um id como "constructor" ou "toString" não acha nada herdado.
+export const pecaDe = (pecas, id) => (pecas && typeof id === 'string' && Object.hasOwn(pecas, id) ? pecas[id] : undefined);
+
 // Desfazer/refazer: guarda o estado inteiro como texto antes de cada mudança
 // (o editor guarda o projeto e em que peça a pessoa estava).
 export function criarHistorico() {

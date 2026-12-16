@@ -4,8 +4,9 @@
 // como na interface ("Camada 1, Quadro 61: ..."). Campos que o Traço não
 // conhece são mantidos. O editor (Abrir e salvamento automático) e a linha
 // de comando usam este mesmo caminho. O modo estrito fica em validar.js.
-import { novoProjeto, novaTransf, novaCamada, MODOS_PECA } from './projeto.js';
+import { novoProjeto, novaTransf, novaCamada, MODOS_PECA, pecaDe } from './projeto.js';
 import { SUAVIZACOES } from './render.js';
+import { contem } from './pecas.js';
 
 // Erro que impede de abrir. message: para pessoas; detalhe: técnico.
 export class ErroAbrir extends Error {
@@ -51,6 +52,8 @@ export function carregarProjeto(entrada) {
     for (const [id, pc] of Object.entries(ehObjeto(p.pecas) ? p.pecas : {})) {
       const nome = ehObjeto(pc) && typeof pc.nome === 'string' && pc.nome ? pc.nome : id, lugar = `Peça "${nome}"`;
       if (!ehObjeto(pc)) { avisar(lugar, 'ilegível; foi descartada.'); continue; }
+      // "__proto__" mudaria o tipo do objeto em vez de virar uma peça.
+      if (id === '__proto__') { avisar(lugar, 'o id "__proto__" não pode ser usado; foi descartada.'); continue; }
       let quadros = 1;
       if (ehNumero(pc.quadros) && pc.quadros >= 1) quadros = Math.round(pc.quadros);
       else if (pc.quadros !== undefined) avisar(lugar, 'número de quadros inválido; usei 1.');
@@ -85,32 +88,28 @@ export function carregarProjeto(entrada) {
     return camadas;
   }
 
-  // Depois de ler tudo: instância de peça que não existe é ignorada, e uma
-  // peça que se mostra (direta ou indiretamente) perde a instância que fecha
-  // o ciclo, senão o desenho nunca terminaria.
+  // Depois de ler tudo: instância de peça que não existe é ignorada, e a
+  // instância que faria uma peça aparecer dentro dela mesma sai (senão o
+  // desenho nunca terminaria). Só então avisa das chaves com desenho e peça.
   function conferirPecas() {
     const pecas = projeto.pecas ?? {};
     const lugares = [['', projeto], ...Object.entries(pecas).map(([id, pc]) => [`Peça "${pc.nome}", `, pc, id])];
-    for (const [prefixo, alvo] of lugares) for (const c of alvo.camadas) for (const [n, ch] of Object.entries(c.chaves)) {
-      if (ch.peca && !pecas[ch.peca.id]) {
-        avisar(`${prefixo}${c.nome}, Quadro ${Number(n) + 1}`, `a peça "${ch.peca.id}" não existe; a chave ficou sem ela.`);
-        delete ch.peca;
+    const instancias = (fazer) => {
+      for (const [prefixo, alvo, id] of lugares) for (const c of alvo.camadas) for (const [n, ch] of Object.entries(c.chaves)) {
+        if (ch.peca) fazer(ch, `${prefixo}${c.nome}, Quadro ${Number(n) + 1}`, id);
       }
-    }
-    // Busca em profundidade: "abertas" são as peças no caminho atual.
-    const abertas = new Set(), prontas = new Set();
-    const visitar = (id) => {
-      abertas.add(id);
-      for (const c of pecas[id].camadas) for (const [n, ch] of Object.entries(c.chaves)) {
-        if (!ch.peca) continue;
-        if (abertas.has(ch.peca.id)) {
-          avisar(`Peça "${pecas[id].nome}", ${c.nome}, Quadro ${Number(n) + 1}`, `mostraria a peça "${pecas[ch.peca.id].nome}" dentro dela mesma; a chave ficou sem ela.`);
-          delete ch.peca;
-        } else if (!prontas.has(ch.peca.id)) visitar(ch.peca.id);
-      }
-      abertas.delete(id); prontas.add(id);
     };
-    for (const id in pecas) if (!prontas.has(id)) visitar(id);
+    instancias((ch, lugar) => {
+      if (pecaDe(pecas, ch.peca.id)) return;
+      avisar(lugar, `a peça "${ch.peca.id}" não existe; a chave ficou sem ela.`);
+      delete ch.peca;
+    });
+    instancias((ch, lugar, id) => {
+      if (id === undefined || !(ch.peca.id === id || contem(pecas, ch.peca.id, id))) return;
+      avisar(lugar, `mostrar a peça "${pecas[ch.peca.id].nome}" aqui poria esta peça dentro dela mesma; a chave ficou sem ela.`);
+      delete ch.peca;
+    });
+    instancias((ch, lugar) => { if (ch.formas.length) avisar(lugar, 'tem desenho e peça ao mesmo tempo; só a peça aparece.'); });
   }
 
   function cor(v, padraoCor, aceitaNulo, lugar, nome) {
@@ -155,7 +154,6 @@ export function carregarProjeto(entrada) {
       if (!MODOS_PECA.includes(modo)) { avisar(lugar, `modo da peça "${modo}" desconhecido; usei repete.`); modo = 'repete'; }
       if (!ehNumero(inicio) || inicio < 0) { avisar(lugar, 'quadro inicial da peça inválido; usei 1.'); inicio = 0; }
       r.peca = { ...ch.peca, inicio: Math.round(inicio), modo };
-      if (formas.length) avisar(lugar, 'tem desenho e peça ao mesmo tempo; só a peça aparece.');
     }
     return r;
   }

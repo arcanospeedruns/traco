@@ -4,6 +4,7 @@
 // mesma entrada sempre dá o mesmo texto.
 import { estadoCamada, matriz, segmentos, PROFUNDIDADE_MAXIMA } from './render.js';
 import { montarFolha } from './folha.js';
+import { pecaDe } from './projeto.js';
 
 const arred = (v, casas = 2) => { const r = Math.round(v * 10 ** casas) / 10 ** casas; return Object.is(r, -0) ? 0 : r; };
 
@@ -29,7 +30,7 @@ function camadasSVG(alvo, q, pecas, alfaFora = 1, prof = 0) {
     if (!e || alfa === 0) continue;
     const m = matriz(e).map((v, k) => arred(v, k < 4 ? 4 : 2)).join(' ');
     if (e.peca) {
-      const p = pecas?.[e.peca.id], dentro = p && prof < PROFUNDIDADE_MAXIMA ? camadasSVG(p, e.peca.q, pecas, alfa, prof + 1) : [];
+      const p = pecaDe(pecas, e.peca.id), dentro = p && prof < PROFUNDIDADE_MAXIMA ? camadasSVG(p, e.peca.q, pecas, alfa, prof + 1) : [];
       if (dentro.length) partes.push(`<g transform="matrix(${m})">${dentro.join('')}</g>`);
     } else if (e.formas.length) {
       const opac = alfa < 1 ? ` fill-opacity="${arred(alfa)}" stroke-opacity="${arred(alfa)}"` : '';

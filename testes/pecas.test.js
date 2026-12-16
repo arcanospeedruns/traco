@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { novoProjeto, novaChave, novaCamada, tempoPeca } from '../projeto.js';
 import { estadoCamada, desenharQuadro } from '../render.js';
-import { transformarEmPeca, podeInserir, contem, pecaUsada, caixaCamadas } from '../pecas.js';
+import { transformarEmPeca, podeInserir, contem, pecaUsada, caixaCamadas, novoIdPeca } from '../pecas.js';
 import { carregarProjeto } from '../carregar.js';
 import { validarProjeto } from '../validar.js';
 import { quadroSVG } from '../svg.js';
@@ -188,4 +188,48 @@ test('exemplo do passarinho: abre sem avisos, é válido e a asa bate', () => {
   assert.deepEqual(validarProjeto(JSON.parse(texto)), []);
   const svgs = new Set([0, 1, 2, 3].map((q) => quadroSVG(projeto, q)));
   assert.equal(svgs.size, 4);
+});
+
+test('ids herdados ("constructor", "toString", "__proto__") não travam abrir nem desenhar', () => {
+  for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    const texto = `{"largura":100,"altura":100,"fps":12,"quadros":2,"camadas":[{"nome":"a","chaves":{"0":{"formas":[],"peca":{"id":"${id}"}}}}]}`;
+    const { projeto, avisos } = carregarProjeto(texto);
+    assert.ok(avisos.includes(`A, Quadro 1: a peça "${id}" não existe; a chave ficou sem ela.`), avisos.join('\n'));
+    desenharQuadro(ctxFalso(), projeto, 0);
+    quadroSVG(projeto, 0);
+    // Mesmo sem passar por carregar (projeto montado à mão), o desenho não quebra.
+    desenharQuadro(ctxFalso(), JSON.parse(texto), 0);
+    assert.equal(caixaCamadas(JSON.parse(texto).camadas, 0, {}), null);
+  }
+  const texto = '{"largura":100,"altura":100,"fps":12,"quadros":1,"pecas":{"__proto__":{"quadros":1,"camadas":[]}},"camadas":[{"chaves":{"0":{"formas":[],"peca":{"id":"__proto__"}}}}]}';
+  const { projeto, avisos } = carregarProjeto(texto);
+  assert.deepEqual(Object.keys(projeto.pecas), []);
+  assert.equal(Object.getPrototypeOf(projeto.pecas), Object.prototype);
+  assert.ok(avisos.some((a) => /"__proto__" não pode ser usado; foi descartada/.test(a)), avisos.join('\n'));
+  assert.ok(validarProjeto(JSON.parse(texto)).includes('pecas.__proto__: o id "__proto__" não pode ser usado'));
+  assert.equal(novoIdPeca({ p1: {} }), 'p2');
+});
+
+test('ciclos: a mesma função (contem) ao abrir e no modo estrito, tolerante a entrada ruim', () => {
+  const ruim = { a: { camadas: [null, { chaves: 3 }, { chaves: { 0: null, 1: { peca: 'x' }, 2: { peca: { id: 'b' } } } }] }, b: { camadas: 'x' }, c: 5 };
+  assert.ok(!contem(ruim, 'a', 'a'));
+  assert.ok(contem(ruim, 'a', 'b'));
+  assert.ok(!contem(ruim, 'c', 'a') && !contem(ruim, 'zz', 'a') && !contem(undefined, 'a', 'a'));
+  const p = { versao: 1, largura: 10, altura: 10, fps: 12, quadros: 1, camadas: [{ chaves: { 0: { formas: [], peca: { id: 'a' } } } }],
+    pecas: { a: { quadros: 1, camadas: [{ chaves: { 0: { formas: [], peca: { id: 'b' } } } }] }, b: { quadros: 1, camadas: [{ chaves: { 0: { formas: [], peca: { id: 'a' } } } }, { chaves: 7 }] } } };
+  assert.equal(validarProjeto(p).filter((e) => /dentro dela mesma/.test(e)).length, 2);
+  const { projeto, avisos } = carregarProjeto(p);
+  assert.equal(avisos.filter((a) => /dentro dela mesma/.test(a)).length, 1);
+  assert.ok(!contem(projeto.pecas, 'a', 'a') && !contem(projeto.pecas, 'b', 'b'));
+  // A caixa também não trava num ciclo montado à mão.
+  assert.equal(caixaCamadas(p.camadas, 0, p.pecas), null);
+});
+
+test('"só a peça aparece" não é avisado quando a peça foi tirada', () => {
+  const f = retangulo(0, 0, 10, 10);
+  const { avisos } = carregarProjeto({ largura: 10, altura: 10, fps: 12, quadros: 1, camadas: [{ chaves: { 0: { formas: [f], peca: { id: 'sumiu' } } } }] });
+  assert.ok(!avisos.some((a) => /só a peça aparece/.test(a)), avisos.join('\n'));
+  const p = projetoComPeca();
+  p.camadas[0].chaves[0].formas = [f];
+  assert.ok(carregarProjeto(p).avisos.some((a) => /só a peça aparece/.test(a)));
 });

@@ -2,24 +2,38 @@
 // peça a partir de um desenho, saber quem está dentro de quem (para não
 // deixar uma peça entrar nela mesma) e medir o tamanho do que aparece.
 // Não depende do navegador.
-import { novaChave, novaCamada, copiar, chaveAntes } from './projeto.js';
-import { estadoCamada, matriz, centro, PROFUNDIDADE_MAXIMA } from './render.js';
+import { novaChave, novaCamada, copiar, chaveAntes, pecaDe } from './projeto.js';
+import { estadoCamada, matriz, centro } from './render.js';
 import { aplicar, multiplicar, IDENTIDADE } from './matriz.js';
 
-// Peças que as chaves das camadas mostram diretamente (sem descer nelas).
+const ehObjeto = (v) => v !== null && typeof v === 'object';
+
+// Ids das peças que as chaves das camadas mostram diretamente (sem descer
+// nelas). Tolera entrada ruim (validar.js usa isto antes de conferir tudo).
 export function pecasMostradas(camadas) {
   const ids = new Set();
-  for (const c of camadas) for (const ch of Object.values(c.chaves)) if (ch.peca) ids.add(ch.peca.id);
+  for (const c of Array.isArray(camadas) ? camadas : []) {
+    if (!ehObjeto(c) || !ehObjeto(c.chaves)) continue;
+    for (const ch of Object.values(c.chaves)) if (ehObjeto(ch) && ehObjeto(ch.peca) && typeof ch.peca.id === 'string') ids.add(ch.peca.id);
+  }
   return ids;
 }
 
-// A peça a mostra a peça b, direta ou indiretamente?
-export function contem(pecas, a, b, vistos = new Set()) {
-  if (vistos.has(a) || !pecas[a]) return false;
-  vistos.add(a);
-  for (const id of pecasMostradas(pecas[a].camadas)) if (id === b || contem(pecas, id, b, vistos)) return true;
-  return false;
+// Ids de todas as peças que a peça id mostra, direta ou indiretamente
+// (para numa peça que já foi vista, então ciclos não travam).
+export function pecasDentro(pecas, id, achadas = new Set()) {
+  for (const outra of pecasMostradas(pecaDe(pecas, id)?.camadas)) {
+    if (achadas.has(outra)) continue;
+    achadas.add(outra);
+    pecasDentro(pecas, outra, achadas);
+  }
+  return achadas;
 }
+
+// A peça a mostra a peça b, direta ou indiretamente? contem(pecas, id, id)
+// diz se a peça aparece dentro dela mesma (ciclo). Usado ao abrir
+// (carregar.js), no modo estrito (validar.js) e no editor.
+export const contem = (pecas, a, b) => pecasDentro(pecas, a).has(b);
 
 // Dá para pôr a peça id dentro de "dentroDe" (id de peça, ou null = cena)?
 export const podeInserir = (pecas, id, dentroDe) => dentroDe == null || (id !== dentroDe && !contem(pecas, id, dentroDe));
@@ -31,7 +45,7 @@ export const pecaUsada = (projeto, id) =>
 // Id novo e fixo (renomear a peça não muda o id): p1, p2...
 export function novoIdPeca(pecas = {}) {
   let n = 1;
-  while (pecas['p' + n]) n++;
+  while (Object.hasOwn(pecas, 'p' + n)) n++;
   return 'p' + n;
 }
 
@@ -65,7 +79,9 @@ export function transformarEmPeca(projeto, camada, q) {
 
 // Caixa {x0, y0, x1, y1} de tudo que as camadas mostram no quadro q, nas
 // coordenadas de quem as contém (pelos pontos, sem contar alças), ou null.
-export function caixaCamadas(camadas, q, pecas, m = IDENTIDADE, prof = 0) {
+// abertas: ids das peças por fora destas camadas (uma peça não entra nela
+// mesma, mesmo num projeto com ciclo).
+export function caixaCamadas(camadas, q, pecas, m = IDENTIDADE, abertas = new Set()) {
   let cx = null;
   const juntar = (p) => {
     cx = cx ? { x0: Math.min(cx.x0, p.x), y0: Math.min(cx.y0, p.y), x1: Math.max(cx.x1, p.x), y1: Math.max(cx.y1, p.y) } : { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
@@ -75,7 +91,7 @@ export function caixaCamadas(camadas, q, pecas, m = IDENTIDADE, prof = 0) {
     if (!e) continue;
     const mc = multiplicar(m, matriz(e));
     if (e.peca) {
-      const p = pecas?.[e.peca.id], dentro = p && prof < PROFUNDIDADE_MAXIMA ? caixaCamadas(p.camadas, e.peca.q, pecas, mc, prof + 1) : null;
+      const p = pecaDe(pecas, e.peca.id), dentro = p && !abertas.has(e.peca.id) ? caixaCamadas(p.camadas, e.peca.q, pecas, mc, new Set(abertas).add(e.peca.id)) : null;
       if (dentro) { juntar({ x: dentro.x0, y: dentro.y0 }); juntar({ x: dentro.x1, y: dentro.y1 }); }
     } else for (const f of e.formas) for (const pt of f.pts) juntar(aplicar(mc, pt));
   }
@@ -84,6 +100,6 @@ export function caixaCamadas(camadas, q, pecas, m = IDENTIDADE, prof = 0) {
 
 // Caixa do que a peça mostra (instância e) nas coordenadas da camada dela.
 export function caixaInstancia(e, pecas) {
-  const p = e?.peca && pecas?.[e.peca.id];
+  const p = e?.peca && pecaDe(pecas, e.peca.id);
   return p ? caixaCamadas(p.camadas, e.peca.q, pecas) : null;
 }

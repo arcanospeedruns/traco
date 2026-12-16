@@ -61,22 +61,13 @@ export function validarProjeto(p) {
     if (!Array.isArray(pc.camadas)) erro(`${cp}.camadas`, 'deve ser uma lista [...] de camadas');
     else validarCamadas(pc.camadas, `${cp}.camadas`, Number.isInteger(pc.quadros) && pc.quadros >= 1 ? pc.quadros : Infinity);
     // Ciclo: a peça aparece dentro dela mesma (o desenho nunca terminaria).
-    if (Array.isArray(pc.camadas) && contem(pecasLegiveis(), id, id)) erro(cp, 'a peça aparece dentro dela mesma (direta ou indiretamente)');
+    if (contem(pecas, id, id)) erro(cp, 'a peça aparece dentro dela mesma (direta ou indiretamente)');
+    if (id === '__proto__') erro(cp, 'o id "__proto__" não pode ser usado');
   }
   if (!Array.isArray(p.camadas)) return erro('camadas', 'deve ser uma lista [...] com ao menos uma camada'), erros;
   if (!p.camadas.length) erro('camadas', 'precisa de ao menos uma camada');
   validarCamadas(p.camadas, 'camadas', quadros);
   return erros;
-
-  // Só as peças com camadas e chaves legíveis, para procurar ciclos sem quebrar.
-  function pecasLegiveis() {
-    const r = {};
-    for (const [id, pc] of Object.entries(pecas)) {
-      if (!ehObjeto(pc) || !Array.isArray(pc.camadas)) continue;
-      r[id] = { camadas: pc.camadas.filter((c) => ehObjeto(c) && ehObjeto(c.chaves)).map((c) => ({ chaves: Object.fromEntries(Object.entries(c.chaves).filter(([, ch]) => ehObjeto(ch) && ehObjeto(ch.peca))) })) };
-    }
-    return r;
-  }
 
   function validarCamadas(lista, caminho, quadros) {
     lista.forEach((c, i) => {
