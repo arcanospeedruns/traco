@@ -548,7 +548,7 @@ document.addEventListener('keydown', (e) => {
   // Não rouba teclas de campos de texto/número (cor e checkbox não contam).
   // Esc num campo do painel solta o campo e segue (sai da peça, termina a caneta).
   const campo = e.target.closest('input[type=number], input[type=text], select, [contenteditable], dialog');
-  if (campo) { if (e.key !== 'Escape' || !campo.matches('input, select')) return; campo.blur(); }
+  if (campo) { if (e.key !== 'Escape' || campo.closest('dialog') || !campo.matches('input, select')) return; campo.blur(); }
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return e.shiftKey ? refazer() : desfazer(); }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); return refazer(); }
