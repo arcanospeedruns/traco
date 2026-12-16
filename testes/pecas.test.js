@@ -1,0 +1,189 @@
+// Testes das peças: tempo de dentro, interpolação, pivô, ciclos, SVG e abrir.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { novoProjeto, novaChave, novaCamada, tempoPeca } from '../projeto.js';
+import { estadoCamada, desenharQuadro } from '../render.js';
+import { transformarEmPeca, podeInserir, contem, pecaUsada, caixaCamadas } from '../pecas.js';
+import { carregarProjeto } from '../carregar.js';
+import { validarProjeto } from '../validar.js';
+import { quadroSVG } from '../svg.js';
+import { ARQUIVOS_TOCADOR, juntarCodigo } from '../exportar.js';
+import { retangulo, elipse } from '../formas.js';
+import { multiplicar, aplicar } from '../matriz.js';
+
+// Peça "pisca" de 4 quadros: um quadrado que anda 10 px por quadro.
+function projetoComPeca() {
+  const p = novoProjeto();
+  p.quadros = 20;
+  const camada = novaCamada('dentro');
+  camada.chaves = { 0: { ...novaChave([retangulo(0, 0, 10, 10, { preench: '#ff0000' })]), interpolar: true }, 3: novaChave([retangulo(30, 0, 10, 10, { preench: '#ff0000' })]) };
+  p.pecas = { p1: { nome: 'Pisca', origem: { x: 5, y: 5 }, quadros: 4, camadas: [camada] } };
+  p.camadas[0].chaves[0] = { ...novaChave(), peca: { id: 'p1', inicio: 0, modo: 'repete' } };
+  return p;
+}
+
+// Pontos dos caminhos como aparecem na tela (aplica save/restore/transform),
+// arredondados: serve para comparar dois desenhos.
+function pontosNaTela(projeto, q) {
+  let m = [1, 0, 0, 1, 0, 0];
+  const pilha = [], pts = [];
+  const ctx = new Proxy({}, { set: () => true, get: (_, k) => (...a) => {
+    if (k === 'save') pilha.push(m);
+    else if (k === 'restore') m = pilha.pop();
+    else if (k === 'transform') m = multiplicar(m, a);
+    else if (k === 'moveTo' || k === 'bezierCurveTo') for (let i = 0; i < a.length; i += 2) { const p = aplicar(m, { x: a[i], y: a[i + 1] }); pts.push(Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100); }
+  } });
+  desenharQuadro(ctx, projeto, q);
+  return pts;
+}
+
+// Contexto de canvas de mentira que anota as chamadas.
+function ctxFalso() {
+  const chamadas = [];
+  const ctx = new Proxy({}, { get: (_, k) => (k === 'chamadas' ? chamadas : (...a) => chamadas.push([k, ...a])), set: () => true });
+  return ctx;
+}
+
+test('tempo de dentro da peça nos três modos', () => {
+  const r = (modo, inicio = 0) => [0, 1, 3, 4, 9].map((d) => tempoPeca({ modo, inicio }, d, 4));
+  assert.deepEqual(r('repete'), [0, 1, 3, 0, 1]);
+  assert.deepEqual(r('repete', 2), [2, 3, 1, 2, 3]);
+  assert.deepEqual(r('uma-vez'), [0, 1, 3, 3, 3]);
+  assert.deepEqual(r('uma-vez', 2), [2, 3, 3, 3, 3]);
+  assert.deepEqual(r('parada', 2), [2, 2, 2, 2, 2]);
+  assert.equal(tempoPeca({ modo: 'parada', inicio: 99 }, 0, 4), 3, 'início depois do fim vai para o último');
+  const p = projetoComPeca();
+  assert.deepEqual([0, 3, 5].map((q) => estadoCamada(p.camadas[0], q, p.pecas).peca.q), [0, 3, 1]);
+});
+
+test('interpolação de instância: só a transformação anda e o tempo continua', () => {
+  const p = projetoComPeca(), c = p.camadas[0];
+  c.chaves[0].interpolar = true;
+  c.chaves[10] = { ...novaChave(), peca: { id: 'p1', inicio: 0, modo: 'repete' } };
+  c.chaves[10].transf.x = 100;
+  const e = estadoCamada(c, 5, p.pecas);
+  assert.equal(e.transf.x, 50);
+  assert.deepEqual(e.peca, { id: 'p1', q: 1 });
+  assert.deepEqual(e.formas, []);
+  // Peça de um lado e formas do outro: mostra A, a transformação anda.
+  c.chaves[10] = novaChave([elipse(0, 0, 5)]);
+  c.chaves[10].transf.x = 100;
+  const m = estadoCamada(c, 5, p.pecas);
+  assert.equal(m.peca.id, 'p1');
+  assert.equal(m.transf.x, 50);
+  assert.deepEqual(m.pivo, { x: 5, y: 5 });
+});
+
+test('pivô da instância é a origem da peça em todos os quadros', () => {
+  const p = projetoComPeca();
+  p.camadas[0].chaves[0].transf.rot = 45;
+  for (let q = 0; q < 8; q++) assert.deepEqual(estadoCamada(p.camadas[0], q, p.pecas).pivo, { x: 5, y: 5 });
+});
+
+test('a cena desenha o que está dentro da peça no quadro certo', () => {
+  const p = projetoComPeca(), ctx = ctxFalso();
+  desenharQuadro(ctx, p, 2); // quadro 2 de dentro: quadrado em x = 20
+  const mov = ctx.chamadas.filter(([k]) => k === 'moveTo');
+  assert.deepEqual(mov.at(-1), ['moveTo', 20, 0]);
+});
+
+test('limite de profundidade: peça que se mostra não trava o desenho', () => {
+  const p = projetoComPeca();
+  p.pecas.p1.camadas.push({ nome: 'eu', visivel: true, chaves: { 0: { ...novaChave(), peca: { id: 'p1', inicio: 0, modo: 'repete' } } } });
+  const ctx = ctxFalso();
+  desenharQuadro(ctx, p, 0);
+  // 8 níveis de peça abertos: um quadrado por nível.
+  assert.equal(ctx.chamadas.filter(([k]) => k === "fill").length, 8);
+  assert.ok(contem(p.pecas, 'p1', 'p1'));
+});
+
+test('ciclo detectado ao abrir (tolerante) e no modo estrito', () => {
+  const p = projetoComPeca();
+  p.pecas.p2 = { nome: 'B', quadros: 1, camadas: [{ chaves: { 0: { formas: [], peca: { id: 'p1' } } } }] };
+  p.pecas.p1.camadas.push({ nome: 'volta', chaves: { 0: { formas: [], peca: { id: 'p2' } } } });
+  const erros = validarProjeto(p);
+  assert.ok(erros.includes('pecas.p1: a peça aparece dentro dela mesma (direta ou indiretamente)'), erros.join('\n'));
+  const { projeto, avisos } = carregarProjeto(JSON.stringify(p));
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0], /dentro dela mesma; a chave ficou sem ela/);
+  assert.ok(!contem(projeto.pecas, 'p1', 'p1') && !contem(projeto.pecas, 'p2', 'p2'));
+});
+
+test('abrir com peça que não existe: aviso e instância ignorada', () => {
+  const p = projetoComPeca();
+  p.camadas[0].chaves[5] = { formas: [], peca: { id: 'sumiu', modo: 'girar' } };
+  const { projeto, avisos } = carregarProjeto(p);
+  assert.ok(avisos.includes('Camada 1, Quadro 6: a peça "sumiu" não existe; a chave ficou sem ela.'), avisos.join('\n'));
+  assert.ok(avisos.some((a) => /modo da peça "girar" desconhecido/.test(a)));
+  assert.equal(projeto.camadas[0].chaves[5].peca, undefined);
+  assert.deepEqual(projeto.camadas[0].chaves[0].peca, { id: 'p1', inicio: 0, modo: 'repete' });
+  assert.ok(validarProjeto(p).some((e) => e.startsWith('camadas[0].chaves.5.peca.id: a peça "sumiu" não existe')));
+});
+
+test('projeto com peça abre igual, sem avisos, e é válido no modo estrito', () => {
+  const p = projetoComPeca();
+  assert.deepEqual(validarProjeto(p), []);
+  const { projeto, avisos } = carregarProjeto(JSON.stringify(p));
+  assert.deepEqual(avisos, []);
+  assert.deepEqual(projeto, p);
+});
+
+test('SVG com peça: <g> aninhados e opacidade multiplicada', () => {
+  const p = projetoComPeca();
+  p.camadas[0].chaves[0].transf = { x: 100, y: 0, rot: 0, escala: 1, alfa: 0.5 };
+  p.pecas.p1.camadas[0].chaves[0].transf.alfa = 0.5;
+  const s = quadroSVG(p, 0);
+  assert.match(s, /<g transform="matrix\(1 0 0 1 100 0\)"><g transform="matrix\(1 0 0 1 0 0\)" fill-opacity="0.25" stroke-opacity="0.25"><path d="M0 0/);
+  assert.doesNotMatch(s, /<symbol|<use/);
+});
+
+test('transformar em peça não muda nada na tela e liga chaves com o mesmo desenho', () => {
+  const p = novoProjeto(), c = p.camadas[0], bola = () => [elipse(50, 50, 10, 10, { preench: '#ff0000' })];
+  c.chaves[0] = { ...novaChave(bola()), interpolar: true };
+  c.chaves[10] = novaChave(bola());
+  c.chaves[10].transf = { x: 80, y: 0, rot: 90, escala: 2, alfa: 1 };
+  c.chaves[20] = novaChave([retangulo(0, 0, 5, 5)]);
+  const antes = [0, 5, 10, 20].map((q) => pontosNaTela(p, q));
+  const { id } = transformarEmPeca(p, p, c, 3);
+  assert.equal(id, 'p1');
+  assert.deepEqual(p.pecas.p1.origem, { x: 50, y: 50 });
+  assert.equal(p.pecas.p1.quadros, 1);
+  assert.deepEqual([c.chaves[0].peca?.id, c.chaves[10].peca?.id, c.chaves[20].peca], ['p1', 'p1', undefined]);
+  assert.deepEqual([0, 5, 10, 20].map((q) => pontosNaTela(p, q)), antes);
+  assert.match(transformarEmPeca(p, p, c, 3).erro, /já mostra uma peça/);
+  assert.ok(pecaUsada(p, 'p1'));
+});
+
+test('não deixa pôr uma peça nela mesma nem numa peça que a contém', () => {
+  const p = projetoComPeca();
+  p.pecas.p2 = { nome: 'B', origem: { x: 0, y: 0 }, quadros: 1, camadas: [{ nome: 'c', visivel: true, chaves: { 0: { ...novaChave(), peca: { id: 'p1', inicio: 0, modo: 'repete' } } } }] };
+  assert.equal(podeInserir(p.pecas, 'p1', null), true);
+  assert.equal(podeInserir(p.pecas, 'p1', 'p1'), false);
+  assert.equal(podeInserir(p.pecas, 'p1', 'p2'), true, 'p1 dentro de p2 (p2 já mostra p1)');
+  assert.equal(podeInserir(p.pecas, 'p2', 'p1'), false, 'p2 dentro de p1 fecharia um ciclo');
+  assert.equal(podeInserir(p.pecas, 'p2', 'p2'), false);
+});
+
+test('caixa do que a instância mostra, com a transformação', () => {
+  const p = projetoComPeca();
+  p.camadas[0].chaves[0].transf.x = 100;
+  assert.deepEqual(caixaCamadas(p.camadas, 3, p.pecas), { x0: 130, y0: 0, x1: 140, y1: 10 });
+});
+
+test('HTML exportado desenha a peça (código juntado roda sozinho)', () => {
+  const codigo = juntarCodigo(ARQUIVOS_TOCADOR.map((u) => readFileSync(new URL('../' + u, import.meta.url), 'utf8')));
+  const desenhar = new Function(codigo + '\nreturn desenharQuadro;')();
+  const ctx = ctxFalso();
+  desenhar(ctx, projetoComPeca(), 2);
+  assert.deepEqual(ctx.chamadas.filter(([k]) => k === 'moveTo').at(-1), ['moveTo', 20, 0]);
+});
+
+test('exemplo do passarinho: abre sem avisos, é válido e a asa bate', () => {
+  const texto = readFileSync(new URL('../exemplos/peca.json', import.meta.url), 'utf8');
+  const { projeto, avisos } = carregarProjeto(texto);
+  assert.deepEqual(avisos, []);
+  assert.deepEqual(validarProjeto(JSON.parse(texto)), []);
+  const svgs = new Set([0, 1, 2, 3].map((q) => quadroSVG(projeto, q)));
+  assert.equal(svgs.size, 4);
+});

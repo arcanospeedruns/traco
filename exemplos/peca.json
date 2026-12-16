@@ -1,0 +1,221 @@
+{
+  "versao": 1,
+  "largura": 480,
+  "altura": 270,
+  "fps": 12,
+  "quadros": 48,
+  "fundo": "#bfe6ff",
+  "pecas": {
+    "p1": {
+      "nome": "Passarinho",
+      "origem": { "x": 0, "y": 0 },
+      "quadros": 6,
+      "camadas": [
+        {
+          "nome": "Asa",
+          "chaves": {
+            "0": {
+              "formas": [
+                {
+                  "pts": [
+                    { "x": -12, "y": -2, "hx": 0, "hy": 0 },
+                    { "x": 6, "y": -2, "hx": -4, "hy": -10 },
+                    { "x": -6, "y": -30, "hx": -6, "hy": 0 }
+                  ],
+                  "fechado": true,
+                  "traco": "#1d1b26",
+                  "esp": 2.5,
+                  "preench": "#f7d26a"
+                }
+              ],
+              "interpolar": true,
+              "suavizar": "ambos"
+            },
+            "3": {
+              "formas": [
+                {
+                  "pts": [
+                    { "x": -12, "y": -2, "hx": 0, "hy": 0 },
+                    { "x": 6, "y": -2, "hx": -4, "hy": 6.67 },
+                    { "x": -6, "y": 20, "hx": -6, "hy": 0 }
+                  ],
+                  "fechado": true,
+                  "traco": "#1d1b26",
+                  "esp": 2.5,
+                  "preench": "#f7d26a"
+                }
+              ],
+              "interpolar": true
+            },
+            "5": {
+              "formas": [
+                {
+                  "pts": [
+                    { "x": -12, "y": -2, "hx": 0, "hy": 0 },
+                    { "x": 6, "y": -2, "hx": -4, "hy": -4 },
+                    { "x": -6, "y": -12, "hx": -6, "hy": 0 }
+                  ],
+                  "fechado": true,
+                  "traco": "#1d1b26",
+                  "esp": 2.5,
+                  "preench": "#f7d26a"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "nome": "Corpo",
+          "chaves": {
+            "0": {
+              "formas": [
+                {
+                  "pts": [
+                    { "x": -20, "y": -2, "hx": 0, "hy": 0 },
+                    { "x": -36, "y": -12, "hx": 0, "hy": 0 },
+                    { "x": -33, "y": 6, "hx": 0, "hy": 0 }
+                  ],
+                  "fechado": true,
+                  "traco": "#1d1b26",
+                  "esp": 2.5,
+                  "preench": "#e0962a"
+                },
+                {
+                  "pts": [
+                    { "x": 22, "y": 0, "hx": 0, "hy": 8.28 },
+                    { "x": 0, "y": 15, "hx": -12.15, "hy": 0 },
+                    { "x": -22, "y": 0, "hx": 0, "hy": -8.28 },
+                    { "x": 0, "y": -15, "hx": 12.15, "hy": 0 }
+                  ],
+                  "fechado": true,
+                  "traco": "#1d1b26",
+                  "esp": 2.5,
+                  "preench": "#f2b134"
+                },
+                {
+                  "pts": [
+                    { "x": 29, "y": -12, "hx": 0, "hy": 5.52 },
+                    { "x": 19, "y": -2, "hx": -5.52, "hy": 0 },
+                    { "x": 9, "y": -12, "hx": 0, "hy": -5.52 },
+                    { "x": 19, "y": -22, "hx": 5.52, "hy": 0 }
+                  ],
+                  "fechado": true,
+                  "traco": "#1d1b26",
+                  "esp": 2.5,
+                  "preench": "#f2b134"
+                },
+                {
+                  "pts": [
+                    { "x": 28, "y": -15, "hx": 0, "hy": 0 },
+                    { "x": 38, "y": -11, "hx": 0, "hy": 0 },
+                    { "x": 28, "y": -7, "hx": 0, "hy": 0 }
+                  ],
+                  "fechado": true,
+                  "traco": "#1d1b26",
+                  "esp": 2.5,
+                  "preench": "#e8553e"
+                },
+                {
+                  "pts": [
+                    { "x": 24, "y": -14, "hx": 0, "hy": 1.1 },
+                    { "x": 22, "y": -12, "hx": -1.1, "hy": 0 },
+                    { "x": 20, "y": -14, "hx": 0, "hy": -1.1 },
+                    { "x": 22, "y": -16, "hx": 1.1, "hy": 0 }
+                  ],
+                  "fechado": true,
+                  "traco": "#000000",
+                  "esp": 0,
+                  "preench": "#1d1b26"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "camadas": [
+    {
+      "nome": "Passarinho",
+      "chaves": {
+        "0": {
+          "formas": [],
+          "peca": {
+            "id": "p1",
+            "inicio": 0,
+            "modo": "repete"
+          },
+          "transf": { "x": -40, "y": 130 },
+          "interpolar": true,
+          "suavizar": "saida"
+        },
+        "24": {
+          "formas": [],
+          "peca": {
+            "id": "p1",
+            "inicio": 0,
+            "modo": "repete"
+          },
+          "transf": { "x": 240, "y": 80, "rot": -8 },
+          "interpolar": true,
+          "suavizar": "entrada"
+        },
+        "47": {
+          "formas": [],
+          "peca": {
+            "id": "p1",
+            "inicio": 5,
+            "modo": "repete"
+          },
+          "transf": { "x": 530, "y": 120 }
+        }
+      }
+    },
+    {
+      "nome": "Passarinho longe",
+      "chaves": {
+        "0": {
+          "formas": [],
+          "peca": {
+            "id": "p1",
+            "inicio": 3,
+            "modo": "repete"
+          },
+          "transf": { "x": -60, "y": 50, "escala": 0.5, "alfa": 0.8 },
+          "interpolar": true
+        },
+        "47": {
+          "formas": [],
+          "peca": {
+            "id": "p1",
+            "inicio": 3,
+            "modo": "repete"
+          },
+          "transf": { "x": 420, "y": 40, "escala": 0.5, "alfa": 0.8 }
+        }
+      }
+    },
+    {
+      "nome": "Morro",
+      "chaves": {
+        "0": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 0, "y": 230, "hx": 0, "hy": 0 },
+                { "x": 160, "y": 200, "hx": 60, "hy": 0 },
+                { "x": 480, "y": 225, "hx": 0, "hy": 0 },
+                { "x": 480, "y": 270, "hx": 0, "hy": 0 },
+                { "x": 0, "y": 270, "hx": 0, "hy": 0 }
+              ],
+              "fechado": true,
+              "traco": null,
+              "esp": 0,
+              "preench": "#7cc46a"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

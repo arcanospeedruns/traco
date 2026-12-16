@@ -4,11 +4,16 @@
 // problema", vazia se estiver tudo certo. O caminho aponta o lugar exato no JSON, por exemplo
 // camadas[1].chaves.12.formas[0].pts[3].hx: deve ser número.
 import { SUAVIZACOES } from './render.js';
+import { MODOS_PECA } from './projeto.js';
+import { contem } from './pecas.js';
 
 const CAMPOS = {
-  projeto: ['versao', 'largura', 'altura', 'fps', 'quadros', 'fundo', 'camadas'],
+  projeto: ['versao', 'largura', 'altura', 'fps', 'quadros', 'fundo', 'camadas', 'pecas'],
+  peca: ['nome', 'origem', 'quadros', 'camadas'],
+  origem: ['x', 'y'],
   camada: ['nome', 'visivel', 'chaves'],
-  chave: ['formas', 'transf', 'interpolar', 'suavizar'],
+  chave: ['formas', 'transf', 'interpolar', 'suavizar', 'peca'],
+  instancia: ['id', 'inicio', 'modo'],
   transf: ['x', 'y', 'rot', 'escala', 'alfa'],
   forma: ['pts', 'fechado', 'traco', 'esp', 'preench'],
   ponto: ['x', 'y', 'hx', 'hy', 'ex', 'ey'],
@@ -45,29 +50,62 @@ export function validarProjeto(p) {
   for (const k of ['largura', 'altura', 'quadros', 'fps']) campo(p, k, '', numero(1, true), true);
   campo(p, 'fundo', '', cor(false));
   const quadros = Number.isInteger(p.quadros) && p.quadros >= 1 ? p.quadros : Infinity;
+  const pecas = ehObjeto(p.pecas) ? p.pecas : {};
+  if (p.pecas !== undefined && !ehObjeto(p.pecas)) erro('pecas', 'deve ser um objeto { "id": peça }');
+  for (const [id, pc] of Object.entries(pecas)) {
+    const cp = `pecas.${id}`;
+    if (!objeto(pc, cp, 'peca')) continue;
+    campo(pc, 'nome', cp, (v) => (typeof v === 'string' ? null : 'deve ser texto'));
+    campo(pc, 'quadros', cp, numero(1, true), true);
+    if (pc.origem !== undefined && objeto(pc.origem, `${cp}.origem`, 'origem')) for (const k of ['x', 'y']) campo(pc.origem, k, `${cp}.origem`, numero(-Infinity), true);
+    if (!Array.isArray(pc.camadas)) erro(`${cp}.camadas`, 'deve ser uma lista [...] de camadas');
+    else validarCamadas(pc.camadas, `${cp}.camadas`, Number.isInteger(pc.quadros) && pc.quadros >= 1 ? pc.quadros : Infinity);
+    // Ciclo: a peça aparece dentro dela mesma (o desenho nunca terminaria).
+    if (Array.isArray(pc.camadas) && contem(pecasLegiveis(), id, id)) erro(cp, 'a peça aparece dentro dela mesma (direta ou indiretamente)');
+  }
   if (!Array.isArray(p.camadas)) return erro('camadas', 'deve ser uma lista [...] com ao menos uma camada'), erros;
   if (!p.camadas.length) erro('camadas', 'precisa de ao menos uma camada');
+  validarCamadas(p.camadas, 'camadas', quadros);
+  return erros;
 
-  p.camadas.forEach((c, i) => {
-    const cc = `camadas[${i}]`;
-    if (!objeto(c, cc, 'camada')) return;
-    campo(c, 'nome', cc, (v) => (typeof v === 'string' ? null : 'deve ser texto'));
-    campo(c, 'visivel', cc, logico);
-    if (!ehObjeto(c.chaves)) return erro(`${cc}.chaves`, 'deve ser um objeto { "número do quadro": chave }');
-    for (const [n, ch] of Object.entries(c.chaves)) {
-      const ck = `${cc}.chaves.${n}`;
-      if (!/^(0|[1-9]\d*)$/.test(n)) erro(ck, 'o nome da chave deve ser o número do quadro (0, 1, 2…)');
-      else if (Number(n) >= quadros) erro(ck, `quadro fora do projeto (vai de 0 a ${quadros - 1})`);
-      if (!objeto(ch, ck, 'chave')) continue;
-      campo(ch, 'interpolar', ck, logico);
-      campo(ch, 'suavizar', ck, (v) => (typeof v === 'string' && Object.hasOwn(SUAVIZACOES, v) ? null : `deve ser uma de: ${Object.keys(SUAVIZACOES).join(', ')}`));
-      if (ch.transf !== undefined && objeto(ch.transf, `${ck}.transf`, 'transf')) {
-        for (const k of CAMPOS.transf) campo(ch.transf, k, `${ck}.transf`, numero(-Infinity));
-      }
-      if (!Array.isArray(ch.formas)) { erro(`${ck}.formas`, 'deve ser uma lista [...] (pode ser vazia)'); continue; }
-      ch.formas.forEach((f, j) => validarForma(f, `${ck}.formas[${j}]`));
+  // Só as peças com camadas e chaves legíveis, para procurar ciclos sem quebrar.
+  function pecasLegiveis() {
+    const r = {};
+    for (const [id, pc] of Object.entries(pecas)) {
+      if (!ehObjeto(pc) || !Array.isArray(pc.camadas)) continue;
+      r[id] = { camadas: pc.camadas.filter((c) => ehObjeto(c) && ehObjeto(c.chaves)).map((c) => ({ chaves: Object.fromEntries(Object.entries(c.chaves).filter(([, ch]) => ehObjeto(ch) && ehObjeto(ch.peca))) })) };
     }
-  });
+    return r;
+  }
+
+  function validarCamadas(lista, caminho, quadros) {
+    lista.forEach((c, i) => {
+      const cc = `${caminho}[${i}]`;
+      if (!objeto(c, cc, 'camada')) return;
+      campo(c, 'nome', cc, (v) => (typeof v === 'string' ? null : 'deve ser texto'));
+      campo(c, 'visivel', cc, logico);
+      if (!ehObjeto(c.chaves)) return erro(`${cc}.chaves`, 'deve ser um objeto { "número do quadro": chave }');
+      for (const [n, ch] of Object.entries(c.chaves)) {
+        const ck = `${cc}.chaves.${n}`;
+        if (!/^(0|[1-9]\d*)$/.test(n)) erro(ck, 'o nome da chave deve ser o número do quadro (0, 1, 2…)');
+        else if (Number(n) >= quadros) erro(ck, `quadro fora do projeto (vai de 0 a ${quadros - 1})`);
+        if (!objeto(ch, ck, 'chave')) continue;
+        campo(ch, 'interpolar', ck, logico);
+        campo(ch, 'suavizar', ck, (v) => (typeof v === 'string' && Object.hasOwn(SUAVIZACOES, v) ? null : `deve ser uma de: ${Object.keys(SUAVIZACOES).join(', ')}`));
+        if (ch.transf !== undefined && objeto(ch.transf, `${ck}.transf`, 'transf')) {
+          for (const k of CAMPOS.transf) campo(ch.transf, k, `${ck}.transf`, numero(-Infinity));
+        }
+        if (!Array.isArray(ch.formas)) { erro(`${ck}.formas`, 'deve ser uma lista [...] (pode ser vazia)'); continue; }
+        ch.formas.forEach((f, j) => validarForma(f, `${ck}.formas[${j}]`));
+        if (ch.peca !== undefined && objeto(ch.peca, `${ck}.peca`, 'instancia')) {
+          campo(ch.peca, 'id', `${ck}.peca`, (v) => (typeof v !== 'string' ? 'deve ser texto' : Object.hasOwn(pecas, v) ? null : `a peça "${v}" não existe em "pecas"`), true);
+          campo(ch.peca, 'inicio', `${ck}.peca`, numero(0, true));
+          campo(ch.peca, 'modo', `${ck}.peca`, (v) => (MODOS_PECA.includes(v) ? null : `deve ser uma de: ${MODOS_PECA.join(', ')}`));
+          if (ch.formas.length) erro(`${ck}.formas`, 'chave com peça deve ter formas vazia []');
+        }
+      }
+    });
+  }
 
   function validarForma(f, cf) {
     if (!objeto(f, cf, 'forma')) return;
@@ -85,5 +123,4 @@ export function validarProjeto(p) {
       if ((pt.ex === undefined) !== (pt.ey === undefined)) erro(cp, 'ex e ey vêm juntos (ou nenhum dos dois)');
     });
   }
-  return erros;
 }

@@ -3,6 +3,9 @@
 // Uma chave tem os desenhos (formas) e a transformação da camada naquele
 // quadro. Entre duas chaves, a camada repete a primeira ou, se "interpolar"
 // estiver ligado, passa de uma para a outra (ver render.js).
+// Peças (projeto.pecas) são desenhos reutilizáveis com linha do tempo
+// própria: têm camadas e quadros como o projeto. Uma chave pode mostrar uma
+// peça (chave.peca) em vez de formas; a transformação da chave a move.
 
 export const novaTransf = () => ({ x: 0, y: 0, rot: 0, escala: 1, alfa: 1 });
 export const novaChave = (formas = []) => ({ formas, transf: novaTransf(), interpolar: false, suavizar: 'linear' });
@@ -10,6 +13,19 @@ export const novaCamada = (nome) => ({ nome, visivel: true, chaves: { 0: novaCha
 
 export function novoProjeto() {
   return { versao: 1, largura: 640, altura: 360, fps: 12, quadros: 48, fundo: '#ffffff', camadas: [novaCamada('Camada 1')] };
+}
+
+// Como o tempo corre dentro de uma peça colocada numa chave.
+export const MODOS_PECA = ['repete', 'uma-vez', 'parada'];
+
+// Quadro de dentro da peça, d quadros depois da chave que a mostra. n é o
+// número de quadros da peça. "repete" volta ao 0 no fim, "uma-vez" para no
+// último e "parada" fica sempre no quadro inicial.
+export function tempoPeca(ref, d, n) {
+  const inicio = Math.min(Math.max(0, Math.round(ref.inicio ?? 0)), n - 1);
+  if (ref.modo === 'parada') return inicio;
+  if (ref.modo === 'uma-vez') return Math.min(inicio + d, n - 1);
+  return (inicio + d) % n;
 }
 
 // Números dos quadros-chave da camada, em ordem.
@@ -23,12 +39,13 @@ export const chaveDepois = (camada, q) => indices(camada).find((i) => i > q) ?? 
 
 export const copiar = (x) => structuredClone(x);
 
-// Desfazer/refazer: guarda o projeto inteiro como texto antes de cada mudança.
+// Desfazer/refazer: guarda o estado inteiro como texto antes de cada mudança
+// (o editor guarda o projeto e em que peça a pessoa estava).
 export function criarHistorico() {
   const passado = [], futuro = [];
   return {
-    salvar(projeto) { passado.push(JSON.stringify(projeto)); if (passado.length > 100) passado.shift(); futuro.length = 0; },
-    desfazer(projeto) { if (!passado.length) return projeto; futuro.push(JSON.stringify(projeto)); return JSON.parse(passado.pop()); },
-    refazer(projeto) { if (!futuro.length) return projeto; passado.push(JSON.stringify(projeto)); return JSON.parse(futuro.pop()); },
+    salvar(estado) { passado.push(JSON.stringify(estado)); if (passado.length > 100) passado.shift(); futuro.length = 0; },
+    desfazer(estado) { if (!passado.length) return estado; futuro.push(JSON.stringify(estado)); return JSON.parse(passado.pop()); },
+    refazer(estado) { if (!futuro.length) return estado; passado.push(JSON.stringify(estado)); return JSON.parse(futuro.pop()); },
   };
 }
