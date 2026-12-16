@@ -112,3 +112,49 @@ export function caixaInstancia(e, pecas) {
   const p = e?.peca && pecaDe(pecas, e.peca.id);
   return p ? caixaCamadas(p.camadas, e.peca.q, pecas) : null;
 }
+
+// Forma f com a matriz m aplicada: pontos, alças e espessura do traço.
+function formaTransformada(f, m) {
+  const vetor = (x, y) => ({ x: m[0] * x + m[2] * y, y: m[1] * x + m[3] * y });
+  const pts = f.pts.map((p) => {
+    const a = aplicar(m, p), h = vetor(p.hx, p.hy), r = { ...p, x: a.x, y: a.y, hx: h.x, hy: h.y };
+    if (p.ex !== undefined) { const v = vetor(p.ex, p.ey); r.ex = v.x; r.ey = v.y; }
+    return r;
+  });
+  return { ...copiar(f), pts, esp: f.esp * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) };
+}
+
+// Formas que as camadas mostram no quadro q, já transformadas para as
+// coordenadas de quem as contém, na ordem de desenho (a de trás primeiro).
+// Peças de dentro também viram formas. opacidade: alguma camada tinha
+// opacidade entre 0 e 1 (formas não guardam opacidade, então ela se perde).
+export function formasNaTela(camadas, q, pecas, m = IDENTIDADE, abertas = new Set(), r = { formas: [], opacidade: false }) {
+  for (let i = camadas.length - 1; i >= 0; i--) {
+    const e = camadas[i].visivel ? estadoCamada(camadas[i], q, pecas) : null;
+    if (!e || e.transf.alfa <= 0) continue;
+    if (e.transf.alfa < 1) r.opacidade = true;
+    const mc = multiplicar(m, matriz(e)), p = e.peca && pecaDe(pecas, e.peca.id);
+    if (p && !abertas.has(e.peca.id)) formasNaTela(p.camadas, e.peca.q, pecas, mc, new Set(abertas).add(e.peca.id), r);
+    else if (!e.peca) for (const f of e.formas) r.formas.push(formaTransformada(f, mc));
+  }
+  return r;
+}
+
+// "Soltar peça": a chave do quadro q, que mostra uma peça, passa a ter as
+// formas que a peça mostra agora. A transformação da chave fica (a
+// interpolação com as vizinhas continua); como o pivô passa da origem da
+// peça (o) para o centro do desenho (c), x e y compensam para o desenho
+// não sair do lugar: x' = x + (o − c) − RS·(o − c), RS = giro e escala.
+// Devolve { opacidade } (ver formasNaTela) ou { erro }.
+export function soltarPeca(projeto, camada, q) {
+  const chave = camada.chaves[q], e = chave?.peca && estadoCamada(camada, q, projeto.pecas), p = e && pecaDe(projeto.pecas, e.peca.id);
+  if (!p) return { erro: 'Esta chave não mostra uma peça.' };
+  const { formas, opacidade } = formasNaTela(p.camadas, e.peca.q, projeto.pecas, IDENTIDADE, new Set([e.peca.id]));
+  const o = p.origem, c = centro(formas), t = chave.transf;
+  const d = aplicar(matriz({ transf: { ...t, x: 0, y: 0 }, pivo: { x: 0, y: 0 } }), { x: o.x - c.x, y: o.y - c.y });
+  t.x += o.x - c.x - d.x;
+  t.y += o.y - c.y - d.y;
+  chave.formas = formas;
+  delete chave.peca;
+  return { opacidade };
+}

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { novoProjeto, novaChave, novaCamada, tempoPeca } from '../projeto.js';
 import { estadoCamada, desenharQuadro } from '../render.js';
-import { transformarEmPeca, podeInserir, contem, pecaUsada, caixaCamadas, novoIdPeca } from '../pecas.js';
+import { transformarEmPeca, soltarPeca, podeInserir, contem, pecaUsada, caixaCamadas, novoIdPeca } from '../pecas.js';
 import { carregarProjeto } from '../carregar.js';
 import { validarProjeto } from '../validar.js';
 import { quadroSVG } from '../svg.js';
@@ -256,4 +256,27 @@ test('F8 recusa chave numa transformação de forma (a animação mudaria)', () 
     if (r.id) { viraram++; assert.deepEqual(tela(), antes, `${camada.nome}, quadro ${q + 1}`); }
   }
   assert.ok(viraram > 0);
+});
+
+test('soltar peça: vira formas soltas sem mudar a tela, com peça de dentro e giro', () => {
+  const p = projetoComPeca();
+  // Peça de fora com a "Pisca" girada dentro, e a instância na cena girada e maior.
+  p.pecas.p2 = { nome: 'Fora', origem: { x: 20, y: 10 }, quadros: 4, camadas: [
+    { nome: 'a', visivel: true, chaves: { 0: { ...novaChave([elipse(0, 0, 8, 4, { esp: 3 })]) } } },
+    { nome: 'b', visivel: true, chaves: { 0: { ...novaChave(), transf: { x: 30, y: 5, rot: 45, escala: 1.5, alfa: 1 }, peca: { id: 'p1', inicio: 0, modo: 'repete' } } } },
+  ] };
+  const c = p.camadas[0];
+  c.chaves[0] = { ...novaChave(), transf: { x: 100, y: 50, rot: 30, escala: 2, alfa: 1 }, peca: { id: 'p2', inicio: 0, modo: 'repete' }, interpolar: true };
+  c.chaves[10] = { ...novaChave(), transf: { x: 200, y: 50, rot: 0, escala: 1, alfa: 1 }, peca: { id: 'p2', inicio: 0, modo: 'repete' } };
+  const perto = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 0.02);
+  for (const q of [0, 2]) {
+    const proj = structuredClone(p), camada = proj.camadas[0];
+    if (!camada.chaves[q]) camada.chaves[q] = { ...structuredClone(camada.chaves[0]), peca: { id: 'p2', inicio: q, modo: 'repete' } };
+    const antes = pontosNaTela(proj, q);
+    assert.deepEqual(soltarPeca(proj, camada, q), { opacidade: false });
+    assert.equal(camada.chaves[q].peca, undefined);
+    assert.equal(camada.chaves[q].formas.length, 2);
+    assert.ok(perto(pontosNaTela(proj, q), antes), `quadro ${q + 1}`);
+  }
+  assert.match(soltarPeca(p, novaCamada('x'), 0).erro, /não mostra uma peça/);
 });
