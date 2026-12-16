@@ -232,3 +232,16 @@ test('trecho de tamanho zero (dois pontos iguais) não vira a direção para 0°
   perto(noCaminho(cam, 1).ang, 90, 1e-9);
   perto(noCaminho(cam, 0.5).ang, 90, 1e-9);
 });
+
+test('exemplos/caminho.json abre sem avisos e passa no modo estrito', () => {
+  const texto = readFileSync(new URL('../exemplos/caminho.json', import.meta.url), 'utf8');
+  assert.deepEqual(validarProjeto(JSON.parse(texto)), []);
+  const { projeto, avisos } = carregarProjeto(texto);
+  assert.deepEqual(avisos, []);
+  // O avião começa e termina nas pontas do caminho dele.
+  const [aviao] = projeto.camadas, cam = aviao.chaves[0].caminho;
+  for (const [q, pt] of [[0, cam.pts[0]], [47, cam.pts.at(-1)]]) {
+    const pv = pivoNaTela(estadoCamada(aviao, q));
+    perto(pv.x, pt.x, 0.01); perto(pv.y, pt.y, 0.01);
+  }
+});
