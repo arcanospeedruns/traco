@@ -3,22 +3,67 @@ import { novoProjeto, novaCamada, novaChave, chaveAntes, criarHistorico } from '
 import { desenharCamadas, estadoCamada, caminho } from './render.js';
 import { ferramentas, chaveEditavel, matrizAtual } from './ferramentas.js';
 import { montarLinhaDoTempo, moverAgulha } from './linha-do-tempo.js';
-import { salvarProjeto, abrirProjeto, exportarVideo, exportarHTML, exportarPNG, exportarFolha } from './exportar.js';
+import { salvarProjeto, escolherArquivo, exportarVideo, exportarHTML, exportarPNG, exportarSVG, exportarFolha, nomeArquivo } from './exportar.js';
+import { carregarProjeto } from './carregar.js';
+import { montarFolha, cabeNoNavegador } from './folha.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const canvas = $('#palco'), ctx = canvas.getContext('2d');
 const tempo = $('#linha-do-tempo');
 const historico = criarHistorico();
-const GUARDA = 'traco:projeto';
+const GUARDA = 'traco:projeto', GUARDA_NOME = 'traco:nome';
 
+// ---- Mensagens ----
+// Aviso discreto embaixo do palco; some sozinho (a não ser que a lista esteja aberta).
+let tempoAviso;
+function mostrarAviso(texto, lista = []) {
+  $('#aviso-texto').textContent = texto;
+  const ul = $('#aviso-lista ul');
+  ul.replaceChildren(...lista.slice(0, 50).map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+  if (lista.length > 50) ul.append(Object.assign(document.createElement('li'), { textContent: `e mais ${lista.length - 50}…` }));
+  $('#aviso-lista').hidden = !lista.length;
+  $('#aviso-lista').open = false;
+  $('#aviso').hidden = false;
+  clearTimeout(tempoAviso);
+  const esconder = () => { if ($('#aviso-lista').open) tempoAviso = setTimeout(esconder, 4000); else $('#aviso').hidden = true; };
+  tempoAviso = setTimeout(esconder, 10000);
+}
+$('#aviso-fechar').onclick = () => { $('#aviso').hidden = true; };
+
+// Erro que impede uma ação: caixa com texto simples e detalhes técnicos escondidos.
+function mostrarErro(texto, detalhe = '') {
+  $('#erro-texto').textContent = texto;
+  $('#erro-detalhe').textContent = detalhe;
+  $('#erro-detalhe').parentElement.hidden = !detalhe;
+  $('#caixa-erro').showModal();
+}
+
+// Avisos de um projeto aberto: um só aparece inteiro; vários viram lista.
+const avisarAjustes = (quem, avisos) =>
+  avisos.length && mostrarAviso(avisos.length === 1 ? avisos[0] : `${quem} abriu com ${avisos.length} ajustes.`, avisos.length > 1 ? avisos : []);
+
+// Salvamento automático: o mesmo caminho do Abrir. Se estiver danificado,
+// guarda uma cópia do texto ao lado e começa um projeto novo.
 function carregarGuardado() {
-  try { return JSON.parse(localStorage.getItem(GUARDA)); } catch { return null; }
+  const texto = localStorage.getItem(GUARDA);
+  if (!texto) return novoProjeto();
+  try {
+    const { projeto, avisos } = carregarProjeto(texto);
+    avisarAjustes('O projeto guardado neste navegador', avisos);
+    return projeto;
+  } catch (e) {
+    console.error('Projeto guardado danificado (cópia em traco:projeto:danificado):', e, e.detalhe);
+    localStorage.setItem(GUARDA + ':danificado', texto);
+    mostrarAviso('O projeto guardado neste navegador estava danificado; comecei um novo.');
+    return novoProjeto();
+  }
 }
 
 // Estado do editor. As ferramentas recebem este objeto.
 const ed = {
-  projeto: carregarGuardado() ?? novoProjeto(),
+  projeto: carregarGuardado(),
+  nome: localStorage.getItem(GUARDA_NOME) || 'animacao', // vira o nome dos arquivos salvos e exportados
   q: 0, camada: 0, sel: -1, ferramenta: 'pincel',
   traco: '#1d1b26', preench: '#39c5bb', esp: 4,
   ctx, tocando: null,
@@ -29,6 +74,7 @@ const ed = {
     preencherPainel();
     desenhar();
     localStorage.setItem(GUARDA, JSON.stringify(ed.projeto));
+    localStorage.setItem(GUARDA_NOME, ed.nome);
   },
   irPara(q, camada) {
     ferramentas.caneta.terminar(ed);
@@ -143,8 +189,12 @@ for (const k of ['largura', 'altura', 'fps', 'quadros']) {
   $('#' + k).onchange = (e) => {
     const v = Math.round(Number(e.target.value));
     if (!(v >= Number(e.target.min) && v <= Number(e.target.max))) return preencherPainel();
+    if (k === 'quadros') {
+      const somem = ed.projeto.camadas.reduce((s, c) => s + Object.keys(c.chaves).filter((n) => Number(n) >= v).length, 0);
+      if (somem && !confirm(`Isso apaga ${somem} quadro${somem > 1 ? 's' : ''}-chave depois do quadro ${v}. Continuar?`)) return preencherPainel();
+    }
     ed.antesDeMudar(); ed.projeto[k] = v; ed.q = Math.min(ed.q, ed.projeto.quadros - 1);
-    // Chaves depois do último quadro não aparecem e o arquivo não valida: saem (Ctrl+Z traz de volta).
+    // Chaves depois do último quadro não aparecem: saem (Ctrl+Z traz de volta).
     if (k === 'quadros') for (const c of ed.projeto.camadas) for (const n in c.chaves) if (Number(n) >= v) delete c.chaves[n];
     ed.atualizar();
   };
@@ -195,23 +245,70 @@ $('#inicio').onclick = () => ed.irPara(0, ed.camada);
 
 // ---- Arquivo, desfazer, exportar ----
 function trocarProjeto(p) { ed.projeto = p; ed.q = 0; ed.camada = 0; ed.sel = -1; ed.atualizar(); }
-$('#novo').onclick = () => { if (confirm('Começar um projeto novo? O atual se perde se não foi salvo.')) { ed.antesDeMudar(); trocarProjeto(novoProjeto()); } };
-$('#abrir').onclick = () => abrirProjeto().then((p) => { ed.antesDeMudar(); trocarProjeto(p); }, (e) => alert(e.message));
-$('#salvar').onclick = () => salvarProjeto(ed.projeto);
+$('#novo').onclick = () => { if (confirm('Começar um projeto novo? O atual se perde se não foi salvo.')) { ed.antesDeMudar(); ed.nome = 'animacao'; trocarProjeto(novoProjeto()); } };
+$('#abrir').onclick = async () => {
+  const arquivo = await escolherArquivo();
+  try {
+    const { projeto, avisos } = carregarProjeto(await arquivo.text());
+    ed.antesDeMudar();
+    $('#aviso').hidden = true;
+    ed.nome = arquivo.name.replace(/(\.traco)?\.json$/i, '');
+    trocarProjeto(projeto);
+    avisarAjustes(arquivo.name, avisos);
+  } catch (e) {
+    console.error(e, e.detalhe);
+    mostrarErro(`Não deu para abrir ${arquivo.name}: ele não parece um projeto do Traço ou está danificado.`, [e.message, e.detalhe].filter(Boolean).join('\n'));
+  }
+};
+$('#salvar').onclick = () => salvarProjeto(ed.projeto, ed.nome);
 const desfazer = () => { ed.projeto = historico.desfazer(ed.projeto); ed.sel = -1; ed.atualizar(); };
 const refazer = () => { ed.projeto = historico.refazer(ed.projeto); ed.sel = -1; ed.atualizar(); };
 $('#desfazer').onclick = desfazer;
 $('#refazer').onclick = refazer;
-$('#exp-video').onclick = (e) => { e.target.disabled = true; e.target.textContent = 'Gravando…'; exportarVideo(ed.projeto, () => { e.target.disabled = false; e.target.textContent = 'Vídeo'; }); };
-$('#exp-html').onclick = () => exportarHTML(ed.projeto);
-$('#exp-folha').onclick = () => exportarFolha(ed.projeto);
-$('#exp-png').onclick = () => { const s = ed.sel; ed.sel = -1; desenhar(); exportarPNG(canvas); ed.sel = s; desenhar(); };
+const nome = () => nomeArquivo(ed.nome);
+$('#exp-video').onclick = (e) => { e.target.disabled = true; e.target.textContent = 'Gravando…'; exportarVideo(ed.projeto, nome(), () => { e.target.disabled = false; e.target.textContent = 'Vídeo'; }); };
+$('#exp-html').onclick = () => exportarHTML(ed.projeto, nome());
+$('#exp-png').onclick = () => { const s = ed.sel; ed.sel = -1; desenhar(); exportarPNG(canvas, `${nome()}_quadro${ed.q + 1}`); ed.sel = s; desenhar(); };
+$('#exp-svg').onclick = () => exportarSVG(ed.projeto, ed.q, nome());
+
+// Folha de sprites: caixa com colunas, intervalo de quadros e fundo; o
+// tamanho final aparece enquanto a pessoa mexe.
+const caixaFolha = $('#caixa-folha');
+function opcoesFolha() {
+  const n = ed.projeto.quadros;
+  const inteiro = (id, padrao) => { const el = $(id), v = Math.round(Number(el.value)); return el.value !== '' && v >= 1 ? v : padrao; };
+  const de = Math.min(inteiro('#folha-de', 1), n), ate = Math.max(de, Math.min(inteiro('#folha-ate', n), n));
+  return { nome: nome(), colunas: inteiro('#folha-colunas', 0), fundo: $('#folha-fundo').checked, de: de - 1, ate: ate - 1 };
+}
+function mostrarTamanhoFolha() {
+  const o = opcoesFolha(), f = montarFolha(ed.projeto, o), cabe = cabeNoNavegador(f.largura, f.altura);
+  const plural = (n, palavra) => `${n} ${palavra}${n > 1 ? 's' : ''}`;
+  $('#folha-tamanho').textContent = `${plural(o.ate - o.de + 1, 'quadro')} em ${plural(f.colunas, 'coluna')} e ${plural(f.linhas, 'linha')}: imagem de ${f.largura} × ${f.altura} px.`
+    + (cabe ? '' : ' Grande demais para o navegador: use menos quadros ou outro número de colunas.');
+  $('#folha-tamanho').classList.toggle('ruim', !cabe);
+  $('#folha-exportar').disabled = !cabe;
+}
+$('#exp-folha').onclick = () => {
+  for (const id of ['#folha-de', '#folha-ate', '#folha-colunas']) $(id).max = ed.projeto.quadros;
+  $('#folha-de').value = 1; $('#folha-ate').value = ed.projeto.quadros;
+  mostrarTamanhoFolha();
+  caixaFolha.showModal();
+};
+caixaFolha.oninput = mostrarTamanhoFolha;
+$('#folha-exportar').onclick = (e) => {
+  e.preventDefault();
+  const botao = e.target;
+  botao.disabled = true; botao.textContent = 'Gerando…';
+  exportarFolha(ed.projeto, opcoesFolha())
+    .then(() => caixaFolha.close(), (erro) => mostrarErro(erro.message))
+    .finally(() => { botao.textContent = 'Exportar'; mostrarTamanhoFolha(); });
+};
 
 // ---- Teclado ----
 const ATALHOS = { v: 'selecionar', m: 'mover', p: 'caneta', b: 'pincel', r: 'retangulo', o: 'elipse', k: 'balde', e: 'borracha' };
 document.addEventListener('keydown', (e) => {
   // Não rouba teclas de campos de texto/número (cor e checkbox não contam).
-  if (e.target.closest('input[type=number], input[type=text], select, [contenteditable]')) return;
+  if (e.target.closest('input[type=number], input[type=text], select, [contenteditable], dialog')) return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return e.shiftKey ? refazer() : desfazer(); }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); return refazer(); }

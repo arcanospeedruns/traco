@@ -69,3 +69,22 @@ header { display: flex; align-items: center; gap: 18px; padding: 8px 14px; backg
 .celula.chave::after, .celula.chave-vazia::after { content: ""; position: absolute; left: 3px; bottom: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--texto); }
 .celula.chave-vazia::after { background: none; border: 1.5px solid var(--texto); width: 4px; height: 4px; }
 .agulha { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--quente); pointer-events: none; z-index: 3; }
+
+/* Caixas (folha de sprites, erro) e aviso */
+dialog { background: var(--painel); color: var(--texto); border: 1px solid var(--borda); border-radius: 10px; padding: 16px 20px; max-width: 420px; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+dialog h3 { margin: 0 0 8px; }
+dialog label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; }
+dialog label.linha-check { justify-content: flex-start; }
+dialog input[type="number"] { width: 110px; }
+dialog pre { white-space: pre-wrap; font-size: 12px; color: var(--apagado); }
+.botoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+button.principal { background: var(--destaque); color: #10302d; border-color: var(--destaque); }
+#folha-tamanho { font-weight: 600; }
+#folha-tamanho.ruim { color: var(--quente); }
+#aviso { position: fixed; left: 50%; bottom: 230px; transform: translateX(-50%); max-width: 560px; display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; padding: 10px 14px; background: #2c2936; border: 1px solid var(--borda); border-left: 4px solid var(--quente); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); z-index: 10; }
+#aviso[hidden] { display: none; }
+#aviso-texto { flex: 1; }
+#aviso details { flex-basis: 100%; order: 3; color: var(--apagado); }
+#aviso ul { margin: 6px 0 0; padding-left: 18px; max-height: 160px; overflow: auto; user-select: text; }
+#aviso-fechar { border: 0; background: none; padding: 0 4px; }
