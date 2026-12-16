@@ -3,6 +3,7 @@
 import { chaveAntes, chaveDepois, tempoPeca, pecaDe } from './projeto.js';
 import { IDENTIDADE, transladar, girar, escalar } from './matriz.js';
 import { formasIguais } from './reamostrar.js';
+import { desvioCaminho } from './caminho.js';
 
 // Toda forma é um caminho de curvas de Bézier cúbicas. Cada ponto tem uma
 // alça (hx, hy): a curva sai do ponto na direção +alça e chega nele vindo de
@@ -95,8 +96,15 @@ function conteudoChave(ch, d, pecas) {
   return { formas: [], pivo: p?.origem ?? { x: 0, y: 0 }, peca: { id: ch.peca.id, q: tempoPeca(ch.peca, d, p?.quadros ?? 1) } };
 }
 
+// Progresso (t, de 0 a 1, já suavizado) d quadros depois da chave a, num
+// trecho de n quadros até a chave seguinte.
+export const progresso = (a, d, n) => (SUAVIZACOES[a.suavizar] ?? SUAVIZACOES.linear)(d / n);
+
 // O que a camada mostra no quadro q: formas (ou peça), transformação e pivô.
 // pecas: projeto.pecas, para as chaves que mostram uma peça.
+// Com caminho na chave A (caminho.js), x/y continuam indo de A a B e somam o
+// desvio da curva em relação à reta entre as pontas dela; com as pontas nas
+// chaves (o editor cuida disso), o pivô anda exatamente sobre a curva.
 export function estadoCamada(camada, q, pecas) {
   const i = chaveAntes(camada, q);
   if (i < 0) return null;
@@ -104,9 +112,13 @@ export function estadoCamada(camada, q, pecas) {
   // No próprio quadro-chave mostra a chave como ela é (é ela que se edita).
   if (!a.interpolar || j < 0 || q === i) return { ...ca, transf: a.transf };
   const b = camada.chaves[j];
-  const t = (SUAVIZACOES[a.suavizar] ?? SUAVIZACOES.linear)((q - i) / (j - i));
+  const t = progresso(a, q - i, j - i);
   const transf = { ...a.transf };
   for (const k in transf) transf[k] = mistura(a.transf[k], b.transf[k], t);
+  if (a.caminho?.pts?.length >= 2) {
+    const d = desvioCaminho(a.caminho, t);
+    transf.x += d.x; transf.y += d.y; transf.rot += d.rot;
+  }
   // Com peça de um dos lados só a transformação anda; o conteúdo é o de A
   // (o tempo de dentro da peça continua correndo).
   if (a.peca || b.peca) return { ...ca, transf };
