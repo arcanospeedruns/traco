@@ -1,0 +1,151 @@
+# Formato do projeto do Traço
+
+Referência técnica para quem lê ou gera projetos do Traço em jogos e
+ferramentas. Um projeto é um arquivo JSON (`.traco.json`).
+
+**Como o Traço abre um arquivo** (editor e `node cli.js validar`): só recusa
+o que impede de desenhar (não é um objeto JSON, `camadas` não é uma lista).
+O resto é consertado com aviso: campo inválido vira o padrão, quadro-chave
+depois do fim é descartado, forma com ponto sem `x`/`y` numérico é
+descartada, cor `"#rgb"` vira `"#rrggbb"`. Campos desconhecidos são mantidos.
+`versao` maior que 1 abre com aviso. `node cli.js validar --estrito` confere
+o formato exato descrito aqui (útil para quem gera arquivos).
+
+## Coordenadas e tempo
+
+- Pixels, origem no canto de cima à esquerda, **y cresce para baixo**.
+- `rot` em graus, positivo gira no sentido horário (na tela).
+- Quadros contam a partir de **0** (o editor mostra "Quadro 1" para o 0).
+  O último é `quadros - 1`. Duração em segundos = `quadros / fps`.
+
+## Projeto
+
+| Campo | Tipo | Obrigatório | Padrão |
+|---|---|---|---|
+| `largura`, `altura` | inteiro ≥ 1 | sim | |
+| `fps` | inteiro ≥ 1 | sim | |
+| `quadros` | inteiro ≥ 1 | sim | |
+| `fundo` | cor `"#rrggbb"` | não | `"#ffffff"` |
+| `versao` | `1` (versão do formato) | não | `1` |
+| `camadas` | lista de camadas (ao menos 1) | sim | |
+
+A camada 0 fica **na frente**; a última fica no fundo.
+
+## Camada
+
+| Campo | Tipo | Padrão |
+|---|---|---|
+| `nome` | texto | `"Camada N"` |
+| `visivel` | true/false | `true` |
+| `chaves` | objeto `{ "número do quadro": chave }` | obrigatório |
+
+Em cada quadro a camada mostra a chave **em vigor**: a última com número ≤ ao
+quadro. Antes da primeira chave a camada não mostra nada. Números de chave
+são inteiros de 0 a `quadros - 1`, escritos como texto (`"0"`, `"12"`).
+
+## Chave (quadro-chave)
+
+| Campo | Tipo | Padrão |
+|---|---|---|
+| `formas` | lista de formas (pode ser vazia) | obrigatório |
+| `transf` | objeto transformação | tudo neutro |
+| `interpolar` | true/false: anima até a próxima chave | `false` |
+| `suavizar` | nome da suavização (tabela abaixo) | `"linear"` |
+
+`transf` (todos opcionais, pode escrever só os que mudam):
+
+| Campo | Significado | Padrão |
+|---|---|---|
+| `x`, `y` | deslocamento da camada | `0` |
+| `rot` | rotação em graus em volta do pivô | `0` |
+| `escala` | tamanho (1 = normal) em volta do pivô | `1` |
+| `alfa` | opacidade de 0 a 1 (fora disso é cortado) | `1` |
+
+O **pivô** é o centro da caixa dos pontos (sem contar as alças) de todas as
+formas da chave. Se as formas mudam de uma chave para a outra, o pivô também
+muda; para girar algo sem que ele "ande", mantenha as formas iguais.
+
+## Forma
+
+| Campo | Tipo | Padrão |
+|---|---|---|
+| `pts` | lista de pontos (ao menos 1) | obrigatório |
+| `fechado` | true/false: liga o último ponto ao primeiro | `false` |
+| `traco` | cor `"#rrggbb"` ou `null` | `"#000000"` |
+| `esp` | espessura do traço (0 = sem traço) | `2` |
+| `preench` | cor `"#rrggbb"` ou `null` (sem preenchimento) | `null` |
+
+Traço com pontas e junções redondas. Preenchimento pela regra "nonzero".
+As formas da chave são desenhadas em ordem: a última fica por cima.
+
+## Ponto e alças
+
+| Campo | Significado | Padrão |
+|---|---|---|
+| `x`, `y` | posição | obrigatório |
+| `hx`, `hy` | alça de **saída**: a curva sai indo para `(x+hx, y+hy)` | `0` |
+| `ex`, `ey` | alça de **entrada**, só se for diferente: a curva chega vindo de `(x−ex, y−ey)` | igual a `hx, hy` |
+
+Cada trecho entre o ponto `a` e o seguinte `b` é uma Bézier cúbica com
+controles `(a.x+a.hx, a.y+a.hy)` e `(b.x−b.ex, b.y−b.ey)`. Alças zero dão
+linha reta e canto vivo. Círculo de raio r com 4 pontos: alça = 0,5523·r,
+na direção da tangente (veja `elipse` em formas.js). `ex`/`ey` vêm juntos ou
+nenhum dos dois; servem para curvas com bico e aparecem quando a interpolação
+divide um segmento.
+
+## Suavizações
+
+`t` vai de 0 (chave A) a 1 (chave B).
+
+| Nome | Efeito |
+|---|---|
+| `linear` | velocidade constante |
+| `entrada` | começa devagar e acelera (queda) |
+| `saida` | começa rápido e freia (subida, chegada) |
+| `ambos` | devagar, rápido, devagar |
+| `antecipacao` | recua um pouco (t < 0, uns 10%) antes de ir |
+| `continuidade` | passa do ponto (t > 1, uns 10%) e volta |
+
+## Regras de interpolação
+
+Quando a chave A tem `interpolar: true` e existe uma chave B depois dela,
+cada quadro `q` entre as duas usa `t = suavizar((q − A) / (B − A))`:
+
+- `transf`: cada número é misturado (`a + (b − a)·t`). O pivô também.
+- Formas (só se A e B têm o mesmo número de formas): a forma `i` de A vira a forma `i` de B.
+  - Mesmo número de pontos: o ponto `i` vira o ponto `i`. Você controla a
+    correspondência.
+  - Números de pontos diferentes: a forma com menos pontos ganha pontos no
+    meio dos segmentos mais longos (divisão de de Casteljau, o desenho não
+    muda) e a ordem dos pontos de B é girada/invertida para começar perto do
+    primeiro ponto de A. Para controle fino use o mesmo número de pontos.
+  - Cores misturadas canal a canal; com `null` de um lado, troca na metade.
+    `esp` misturada. `fechado` vem de A.
+- Números de **formas** diferentes: não há interpolação de forma; a camada
+  mostra as formas de A até o quadro B − 1 (a `transf` continua animando).
+- Nos quadros A e B a camada mostra exatamente a chave A e a chave B.
+- Sem `interpolar`, a chave A fica parada até o quadro B − 1.
+
+Para um ciclo (loop) num jogo, faça a última chave igual à primeira.
+
+## Atlas da folha de sprites
+
+Formato "JSON Hash" do TexturePacker: `frames` com um item por quadro
+(`nome_000`, `nome_001`...), cada um com `frame {x,y,w,h}`, `rotated: false`,
+`trimmed: false`, `spriteSourceSize`, `sourceSize` e `duration` (ms);
+`animations` (lista dos nomes, para PixiJS) e `meta` com `image`, `size`,
+`scale` e `frameTags` (uma animação com todos os quadros).
+
+No editor dá para exportar só um intervalo de quadros; os nomes recomeçam em
+`nome_000` no primeiro quadro escolhido. A imagem PNG precisa caber em
+16384 px de lado e 16384² px de área (limite comum dos navegadores). Pela
+linha de comando a folha sai em SVG (sem esse limite) com o mesmo atlas.
+
+Phaser 3:
+
+```js
+this.load.atlas('bola', 'bola.png', 'bola.json');
+this.anims.create({ key: 'quicar', frames: this.anims.generateFrameNames('bola', { prefix: 'bola_', start: 0, end: 23, zeroPad: 3 }), frameRate: 24, repeat: -1 });
+```
+
+PixiJS: `const folha = await Assets.load('bola.json'); new AnimatedSprite(folha.animations.bola);`

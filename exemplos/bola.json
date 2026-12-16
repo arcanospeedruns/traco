@@ -1,0 +1,177 @@
+{
+  "largura": 160,
+  "altura": 200,
+  "fps": 24,
+  "quadros": 24,
+  "camadas": [
+    {
+      "nome": "bola",
+      "chaves": {
+        "0": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 100, "y": 40, "hx": 0, "hy": 11.05 },
+                { "x": 80, "y": 60, "hx": -11.05, "hy": 0 },
+                { "x": 60, "y": 40, "hx": 0, "hy": -11.05 },
+                { "x": 80, "y": 20, "hx": 11.05, "hy": 0 }
+              ],
+              "fechado": true,
+              "traco": "#1d1b26",
+              "esp": 3,
+              "preench": "#e8553e"
+            }
+          ],
+          "interpolar": true,
+          "suavizar": "entrada"
+        },
+        "8": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 100, "y": 40, "hx": 0, "hy": 11.05 },
+                { "x": 80, "y": 60, "hx": -11.05, "hy": 0 },
+                { "x": 60, "y": 40, "hx": 0, "hy": -11.05 },
+                { "x": 80, "y": 20, "hx": 11.05, "hy": 0 }
+              ],
+              "fechado": true,
+              "traco": "#1d1b26",
+              "esp": 3,
+              "preench": "#e8553e"
+            }
+          ],
+          "transf": { "y": 120 },
+          "interpolar": true,
+          "suavizar": "continuidade"
+        },
+        "10": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 106, "y": 46, "hx": 0, "hy": 7.73 },
+                { "x": 80, "y": 60, "hx": -14.36, "hy": 0 },
+                { "x": 54, "y": 46, "hx": 0, "hy": -7.73 },
+                { "x": 80, "y": 32, "hx": 14.36, "hy": 0 }
+              ],
+              "fechado": true,
+              "traco": "#1d1b26",
+              "esp": 3,
+              "preench": "#e8553e"
+            }
+          ],
+          "transf": { "y": 120 },
+          "interpolar": true,
+          "suavizar": "antecipacao"
+        },
+        "13": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 96, "y": 34, "hx": 0, "hy": 14.36 },
+                { "x": 80, "y": 60, "hx": -8.84, "hy": 0 },
+                { "x": 64, "y": 34, "hx": 0, "hy": -14.36 },
+                { "x": 80, "y": 8, "hx": 8.84, "hy": 0 }
+              ],
+              "fechado": true,
+              "traco": "#1d1b26",
+              "esp": 3,
+              "preench": "#e8553e"
+            }
+          ],
+          "transf": { "y": 100 },
+          "interpolar": true,
+          "suavizar": "saida"
+        },
+        "23": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 100, "y": 40, "hx": 0, "hy": 11.05 },
+                { "x": 80, "y": 60, "hx": -11.05, "hy": 0 },
+                { "x": 60, "y": 40, "hx": 0, "hy": -11.05 },
+                { "x": 80, "y": 20, "hx": 11.05, "hy": 0 }
+              ],
+              "fechado": true,
+              "traco": "#1d1b26",
+              "esp": 3,
+              "preench": "#e8553e"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nome": "sombra",
+      "chaves": {
+        "0": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 102, "y": 182, "hx": 0, "hy": 2.76 },
+                { "x": 80, "y": 187, "hx": -12.15, "hy": 0 },
+                { "x": 58, "y": 182, "hx": 0, "hy": -2.76 },
+                { "x": 80, "y": 177, "hx": 12.15, "hy": 0 }
+              ],
+              "fechado": true,
+              "esp": 0,
+              "preench": "#000000"
+            }
+          ],
+          "transf": { "escala": 0.5, "alfa": 0.15 },
+          "interpolar": true,
+          "suavizar": "entrada"
+        },
+        "8": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 102, "y": 182, "hx": 0, "hy": 2.76 },
+                { "x": 80, "y": 187, "hx": -12.15, "hy": 0 },
+                { "x": 58, "y": 182, "hx": 0, "hy": -2.76 },
+                { "x": 80, "y": 177, "hx": 12.15, "hy": 0 }
+              ],
+              "fechado": true,
+              "esp": 0,
+              "preench": "#000000"
+            }
+          ],
+          "transf": { "alfa": 0.35 }
+        },
+        "13": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 102, "y": 182, "hx": 0, "hy": 2.76 },
+                { "x": 80, "y": 187, "hx": -12.15, "hy": 0 },
+                { "x": 58, "y": 182, "hx": 0, "hy": -2.76 },
+                { "x": 80, "y": 177, "hx": 12.15, "hy": 0 }
+              ],
+              "fechado": true,
+              "esp": 0,
+              "preench": "#000000"
+            }
+          ],
+          "transf": { "alfa": 0.35 },
+          "interpolar": true,
+          "suavizar": "saida"
+        },
+        "23": {
+          "formas": [
+            {
+              "pts": [
+                { "x": 102, "y": 182, "hx": 0, "hy": 2.76 },
+                { "x": 80, "y": 187, "hx": -12.15, "hy": 0 },
+                { "x": 58, "y": 182, "hx": 0, "hy": -2.76 },
+                { "x": 80, "y": 177, "hx": 12.15, "hy": 0 }
+              ],
+              "fechado": true,
+              "esp": 0,
+              "preench": "#000000"
+            }
+          ],
+          "transf": { "escala": 0.5, "alfa": 0.15 }
+        }
+      }
+    }
+  ]
+}

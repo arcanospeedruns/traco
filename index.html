@@ -23,7 +23,9 @@
       <span class="rotulo">Exportar</span>
       <button id="exp-video">Vídeo</button>
       <button id="exp-html">HTML</button>
-      <button id="exp-png">PNG</button>
+      <button id="exp-png" title="Imagem do quadro atual">PNG</button>
+      <button id="exp-svg" title="Desenho vetorial do quadro atual">SVG</button>
+      <button id="exp-folha" title="Folha de sprites (para jogos)">Folha de sprites</button>
     </div>
   </header>
 
@@ -96,6 +98,39 @@
     </div>
     <div id="linha-do-tempo"></div>
   </section>
+
+  <!-- Folha de sprites: todos os quadros numa imagem só, em grade -->
+  <dialog id="caixa-folha">
+    <form method="dialog">
+      <h3>Folha de sprites</h3>
+      <p class="rotulo">Os quadros numa imagem PNG em grade, mais um arquivo .json que diz onde está cada quadro (Phaser, PixiJS e outros).</p>
+      <label>Colunas <input type="number" id="folha-colunas" min="1" placeholder="automático"></label>
+      <label>Do quadro <input type="number" id="folha-de" min="1"></label>
+      <label>Até o quadro <input type="number" id="folha-ate" min="1"></label>
+      <label class="linha-check"><input type="checkbox" id="folha-fundo"> Pintar o fundo (sem marcar: transparente)</label>
+      <p id="folha-tamanho"></p>
+      <div class="botoes">
+        <button value="cancelar" formnovalidate>Cancelar</button>
+        <button id="folha-exportar" value="exportar" class="principal">Exportar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Erro ao abrir: mensagem simples e detalhes técnicos escondidos -->
+  <dialog id="caixa-erro">
+    <form method="dialog">
+      <p id="erro-texto"></p>
+      <details><summary>Detalhes técnicos</summary><pre id="erro-detalhe"></pre></details>
+      <div class="botoes"><button class="principal">Ok</button></div>
+    </form>
+  </dialog>
+
+  <!-- Aviso discreto que some sozinho -->
+  <div id="aviso" role="status" hidden>
+    <span id="aviso-texto"></span>
+    <details id="aviso-lista"><summary>Ver o que foi ajustado</summary><ul></ul></details>
+    <button id="aviso-fechar" title="Fechar">×</button>
+  </div>
 
   <script type="module" src="main.js"></script>
 </body>

@@ -3,15 +3,15 @@
 // palco e são convertidos para as da camada, que pode estar movida ou girada.
 import { copiar, chaveAntes } from './projeto.js';
 import { estadoCamada, matriz, caminho } from './render.js';
+import { inverter, aplicar } from './matriz.js';
+import { ponto, retangulo, elipse } from './formas.js';
 
-const K = 0.5523; // alça que faz um quarto de círculo com Bézier cúbica
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const ponto = (x, y, hx = 0, hy = 0) => ({ x, y, hx, hy });
 
 const camadaAtual = (ed) => ed.projeto.camadas[ed.camada];
 const estadoAtual = (ed) => estadoCamada(camadaAtual(ed), ed.q) ?? { formas: [], transf: { x: 0, y: 0, rot: 0, escala: 1, alfa: 1 }, pivo: { x: 0, y: 0 } };
 export const matrizAtual = (ed) => matriz(estadoAtual(ed));
-const local = (ed, p) => { const r = matrizAtual(ed).inverse().transformPoint(p); return { x: r.x, y: r.y }; };
+const local = (ed, p) => aplicar(inverter(matrizAtual(ed)), p);
 
 // Garante um quadro-chave no quadro atual. Se não houver, cria um com o que
 // a camada mostra agora (como a tecla F6 do editor).
@@ -28,7 +28,7 @@ export function chaveEditavel(ed) {
 export function acharForma(ed, p) {
   const { ctx } = ed, formas = estadoAtual(ed).formas;
   ctx.save();
-  ctx.setTransform(matrizAtual(ed));
+  ctx.setTransform(...matrizAtual(ed));
   let achou = -1;
   for (let i = formas.length - 1; i >= 0 && achou < 0; i--) {
     caminho(ctx, formas[i]);
@@ -49,13 +49,9 @@ function adicionar(ed, forma) {
 
 const novaForma = (ed, pts, fechado) => ({ pts, fechado, traco: ed.traco, esp: ed.esp, preench: fechado ? ed.preench : null });
 
-function retangulo(a, b) {
-  return [ponto(a.x, a.y), ponto(b.x, a.y), ponto(b.x, b.y), ponto(a.x, b.y)];
-}
-function elipse(a, b) {
-  const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, rx = Math.abs(b.x - a.x) / 2, ry = Math.abs(b.y - a.y) / 2;
-  return [ponto(cx + rx, cy, 0, K * ry), ponto(cx, cy + ry, -K * rx, 0), ponto(cx - rx, cy, 0, -K * ry), ponto(cx, cy - ry, K * rx, 0)];
-}
+// Pontos das formas de arrastar, do canto a ao canto b (formas.js).
+const ptsRetangulo = (a, b) => retangulo(a.x, a.y, b.x - a.x, b.y - a.y).pts;
+const ptsElipse = (a, b) => elipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2).pts;
 
 // Ferramenta de arrastar para criar uma forma (retângulo ou elipse).
 function arrastarForma(gerar) {
@@ -145,8 +141,8 @@ export const ferramentas = {
     };
   })(),
 
-  retangulo: arrastarForma(retangulo),
-  elipse: arrastarForma(elipse),
+  retangulo: arrastarForma(ptsRetangulo),
+  elipse: arrastarForma(ptsElipse),
 
   // Balde: pinta o preenchimento da forma clicada.
   balde: {

@@ -5,8 +5,12 @@
   "type": "module",
   "description": "Traço: editor de animação 2D vetorial que roda no navegador.",
   "license": "MIT",
+  "bin": {
+    "traco": "cli.js"
+  },
   "scripts": {
     "start": "npx --yes serve .",
-    "test": "node --test testes/*.test.js"
+    "test": "node --test testes/*.test.js",
+    "traco": "node cli.js"
   }
 }
