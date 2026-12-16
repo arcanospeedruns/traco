@@ -1,13 +1,46 @@
 // Caminho de movimento: entre duas chaves com interpolação, a camada pode
 // seguir uma curva em vez de ir em linha reta (chave.caminho, ver
-// FORMATO.md). Aqui só ficam as contas: medir o caminho, achar o ponto que
-// fica a uma fração do comprimento (velocidade constante), a direção nesse
-// ponto e dividir o caminho em dois. Os pontos têm o formato das formas
-// (x, y, hx, hy e, se preciso, ex, ey) e o caminho é sempre aberto.
+// FORMATO.md). Aqui só ficam as contas: montar a curva a partir das chaves,
+// medir, achar o ponto que fica a uma fração do comprimento (velocidade
+// constante), a direção nesse ponto e dividir a curva em duas.
+//
+// O que se guarda não repete as chaves: as pontas da curva são sempre as
+// posições (pivô + x/y) das chaves A e B. Ficam guardados só os pontos do
+// meio e as alças das pontas:
+//   { meio: [{ x, y, hx, hy, ex?, ey? }], saida: { x, y }, chegada: { x, y }, orientar }
+// O ponto k de n do meio é contado a partir da reta A→B: x/y é quanto ele se
+// afasta do lugar que fica a (k+1)/(n+1) do caminho de A até B. Assim, mover
+// A ou B estica a curva como um elástico (os pontos perto de A andam quase
+// junto com A, os perto de B com B), e com A e B no mesmo lugar (um laço)
+// continua valendo. As alças (hx/hy, ex/ey, saida, chegada) são vetores, como
+// nas formas: a curva sai de A na direção de saida e chega em B vindo de
+// B − chegada.
 // Vai dentro do HTML exportado (os nomes não podem repetir os de render.js).
 
 // Amostras por trecho de Bézier na tabela de comprimento.
 const PASSOS_CAMINHO = 32;
+const ZERO = { x: 0, y: 0 };
+
+// Pontos da curva (iguais aos das formas) entre as posições pa e pb.
+export function pontosDoCaminho(cam, pa, pb) {
+  const n = cam.meio.length, s = cam.saida ?? ZERO, c = cam.chegada ?? ZERO;
+  const meio = cam.meio.map((p, k) => {
+    const w = (k + 1) / (n + 1);
+    return { ...p, x: pa.x + (pb.x - pa.x) * w + p.x, y: pa.y + (pb.y - pa.y) * w + p.y };
+  });
+  return [{ x: pa.x, y: pa.y, hx: s.x, hy: s.y }, ...meio, { x: pb.x, y: pb.y, hx: c.x, hy: c.y }];
+}
+
+// O contrário: dos pontos da curva (no nível) para o que se guarda. pa e pb
+// são as posições das chaves (padrão: as pontas dos pontos).
+export function guardarCaminho(pts, orientar = false, pa = pts[0], pb = pts.at(-1)) {
+  const n = pts.length - 2, ini = pts[0], fim = pts.at(-1);
+  const meio = pts.slice(1, -1).map((p, k) => {
+    const w = (k + 1) / (n + 1);
+    return { ...p, x: p.x - (pa.x + (pb.x - pa.x) * w), y: p.y - (pa.y + (pb.y - pa.y) * w) };
+  });
+  return { meio, saida: { x: ini.hx, y: ini.hy }, chegada: { x: fim.ex ?? fim.hx, y: fim.ey ?? fim.hy }, orientar };
+}
 
 // Os quatro pontos de controle do trecho que vai do ponto a ao ponto b.
 const controlesTrecho = (a, b) => [a.x, a.y, a.x + a.hx, a.y + a.hy, b.x - (b.ex ?? b.hx), b.y - (b.ey ?? b.hy), b.x, b.y];
@@ -39,18 +72,14 @@ function anguloPerto(d, perto) {
   return a + 360 * Math.round((perto - a) / 360);
 }
 
-// Tabela do caminho: amostras { s (comprimento até ali), k (trecho), t, x,
-// y, ang } e o comprimento total. Fica guardada pelo objeto do caminho e só
-// é refeita quando os números dos pontos mudam (o editor arrasta pontos no
-// lugar), então tocar a animação não mede tudo de novo a cada quadro.
-const tabelasCaminho = new WeakMap();
-export function medirCaminho(cam) {
-  const texto = JSON.stringify(cam.pts), guardada = tabelasCaminho.get(cam);
-  if (guardada?.texto === texto) return guardada.medida;
+// Mede os pontos: a curva { pts, total, amostras }, com amostras { s
+// (comprimento até ali), k (trecho), t, x, y, ang }. ang é contado sem pulos
+// desde o começo, que fica entre −180 e 180.
+export function medirCaminho(pts) {
   const amostras = [];
   let s = 0, ang = 0;
-  for (let k = 0; k < cam.pts.length - 1; k++) {
-    const c = controlesTrecho(cam.pts[k], cam.pts[k + 1]);
+  for (let k = 0; k < pts.length - 1; k++) {
+    const c = controlesTrecho(pts[k], pts[k + 1]);
     for (let i = 0; i <= PASSOS_CAMINHO; i++) {
       const t = i / PASSOS_CAMINHO, p = pontoBezier(c, t), antes = amostras.at(-1);
       if (antes) s += Math.hypot(p.x - antes.x, p.y - antes.y);
@@ -58,14 +87,27 @@ export function medirCaminho(cam) {
       amostras.push({ s, k, t, x: p.x, y: p.y, ang });
     }
   }
-  const medida = { total: s, amostras };
-  tabelasCaminho.set(cam, { texto, medida });
-  return medida;
+  return { pts, total: s, amostras };
+}
+
+// A curva de um caminho guardado entre as posições pa e pb. Fica guardada
+// junto do objeto do caminho e só é medida de novo quando algum número muda
+// (o editor arrasta pontos no lugar; mover uma chave muda pa ou pb), então
+// tocar a animação não mede tudo a cada quadro.
+const curvasGuardadas = new WeakMap();
+export function curvaDoCaminho(cam, pa, pb) {
+  const nums = [pa.x, pa.y, pb.x, pb.y, cam.saida?.x, cam.saida?.y, cam.chegada?.x, cam.chegada?.y];
+  for (const p of cam.meio) nums.push(p.x, p.y, p.hx, p.hy, p.ex, p.ey);
+  const g = curvasGuardadas.get(cam);
+  if (g && g.nums.length === nums.length && g.nums.every((v, i) => v === nums[i])) return g.curva;
+  const curva = medirCaminho(pontosDoCaminho(cam, pa, pb));
+  curvasGuardadas.set(cam, { nums, curva });
+  return curva;
 }
 
 // Trecho k e t da curva a uma fração u (0 a 1) do comprimento.
-function localizarNoCaminho(cam, u) {
-  const { total, amostras } = medirCaminho(cam), s = u * total;
+function localizarNoCaminho(curva, u) {
+  const { total, amostras, pts } = curva, s = u * total;
   let lo = 0, hi = amostras.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (amostras[m].s <= s) lo = m; else hi = m; }
   const a = amostras[lo], b = amostras[hi];
@@ -73,7 +115,7 @@ function localizarNoCaminho(cam, u) {
   // Entre duas amostras: primeiro na proporção e depois dois passos de Newton
   // (comprimento desde a amostra a ≈ corda até o ponto), para acertar onde a
   // curva acelera (perto de alças curtas).
-  const c = controlesTrecho(cam.pts[a.k], cam.pts[a.k + 1]);
+  const c = controlesTrecho(pts[a.k], pts[a.k + 1]);
   let t = a.t + ((b.t - a.t) * (s - a.s)) / (b.s - a.s);
   for (let n = 0; n < 2; n++) {
     const q = pontoBezier(c, t), d = direcaoBezier(c, t), v = d ? Math.hypot(d.x, d.y) : 0;
@@ -82,46 +124,35 @@ function localizarNoCaminho(cam, u) {
   return { k: a.k, t, ang: a.ang };
 }
 
-// Ponto do caminho a uma fração u do comprimento: { x, y, ang }. u fora de 0
+// Ponto da curva a uma fração u do comprimento: { x, y, ang }. u fora de 0
 // a 1 (suavizações que recuam ou passam do ponto) continua em linha reta na
 // direção da ponta. ang é a direção em graus, contada sem pulos desde o início.
-export function noCaminho(cam, u) {
-  const { total, amostras } = medirCaminho(cam);
-  if (!amostras.length) return { x: cam.pts[0]?.x ?? 0, y: cam.pts[0]?.y ?? 0, ang: 0 };
+export function noCaminho(curva, u) {
+  const { total, amostras, pts } = curva;
   if (u <= 0 || u >= 1 || total === 0) {
     const ponta = u < 0.5 ? amostras[0] : amostras.at(-1), r = (u < 0.5 ? u : u - 1) * total, a = (ponta.ang * Math.PI) / 180;
     return { x: ponta.x + Math.cos(a) * r, y: ponta.y + Math.sin(a) * r, ang: ponta.ang };
   }
-  const { k, t, ang } = localizarNoCaminho(cam, u), c = controlesTrecho(cam.pts[k], cam.pts[k + 1]);
+  const { k, t, ang } = localizarNoCaminho(curva, u), c = controlesTrecho(pts[k], pts[k + 1]);
   return { ...pontoBezier(c, t), ang: anguloPerto(direcaoBezier(c, t), ang) };
 }
 
-// Quanto o caminho desvia a camada no progresso t: a diferença entre o ponto
-// do caminho e a reta entre as pontas (somada a x/y). Com orientar, também
-// quanto a direção girou além do giro de ponta a ponta (somado à rotação).
-// Nas pontas (t = 0 e 1) o desvio é zero: as chaves A e B mandam ali.
-export function desvioCaminho(cam, t) {
-  const p = noCaminho(cam, t), a = noCaminho(cam, 0), b = noCaminho(cam, 1);
-  const reta = (k) => a[k] + (b[k] - a[k]) * t;
-  return { x: p.x - reta('x'), y: p.y - reta('y'), rot: cam.orientar ? p.ang - reta('ang') : 0 };
-}
-
 // Ponto com alça de saída h e de entrada e (ex/ey só se forem diferentes).
-function pontoComAlcas(p, h, e) {
+export function pontoComAlcas(p, h, e) {
   const r = { x: p.x, y: p.y, hx: h.x, hy: h.y };
   return Math.abs(e.x - h.x) < 1e-9 && Math.abs(e.y - h.y) < 1e-9 ? r : { ...r, ex: e.x, ey: e.y };
 }
 
-// Divide os pontos do caminho na fração u do comprimento (divisão de de
-// Casteljau: o desenho não muda). Devolve [pontos do começo, pontos do resto].
-export function dividirCaminho(cam, u) {
-  const { k, t } = localizarNoCaminho(cam, u), a = cam.pts[k], b = cam.pts[k + 1], c = controlesTrecho(a, b);
+// Divide os pontos da curva na fração u (0 < u < 1) do comprimento (divisão
+// de de Casteljau: o desenho não muda). Devolve [pontos do começo, pontos do resto].
+export function dividirCaminho(curva, u) {
+  const { pts } = curva, { k, t } = localizarNoCaminho(curva, u), a = pts[k], b = pts[k + 1], c = controlesTrecho(a, b);
   const lerp = (i, j, f = t) => ({ x: c[i] + (c[j] - c[i]) * f, y: c[i + 1] + (c[j + 1] - c[i + 1]) * f });
   const q0 = lerp(0, 2), q1 = lerp(2, 4), q2 = lerp(4, 6);
   const r0 = { x: q0.x + (q1.x - q0.x) * t, y: q0.y + (q1.y - q0.y) * t }, r1 = { x: q1.x + (q2.x - q1.x) * t, y: q1.y + (q2.y - q1.y) * t };
   const m = { x: r0.x + (r1.x - r0.x) * t, y: r0.y + (r1.y - r0.y) * t };
-  const meioDoCaminho = pontoComAlcas(m, { x: r1.x - m.x, y: r1.y - m.y }, { x: m.x - r0.x, y: m.y - r0.y });
+  const meioDaCurva = pontoComAlcas(m, { x: r1.x - m.x, y: r1.y - m.y }, { x: m.x - r0.x, y: m.y - r0.y });
   const novoA = pontoComAlcas(a, { x: q0.x - a.x, y: q0.y - a.y }, { x: a.ex ?? a.hx, y: a.ey ?? a.hy });
   const novoB = pontoComAlcas(b, { x: b.hx, y: b.hy }, { x: b.x - q2.x, y: b.y - q2.y });
-  return [[...cam.pts.slice(0, k), novoA, meioDoCaminho], [meioDoCaminho, novoB, ...cam.pts.slice(k + 2)]].map((l) => structuredClone(l));
+  return [[...pts.slice(0, k), novoA, meioDaCurva], [meioDaCurva, novoB, ...pts.slice(k + 2)]].map((l) => structuredClone(l));
 }

@@ -150,12 +150,14 @@ export function carregarProjeto(entrada) {
       });
     });
     const r = { ...ch, formas, transf, interpolar: ch.interpolar === true, suavizar };
-    // Caminho de movimento: precisa de 2 pontos com posição; senão sai (a
-    // camada volta a andar em linha reta).
+    // Caminho de movimento: a lista "meio" (pode ser vazia) com pontos que
+    // têm posição; senão sai (a camada volta a andar em linha reta). Alça
+    // das pontas que falta ou é ilegível vira zero.
     if (ch.caminho !== undefined) {
-      const cam = ch.caminho, pts = ehObjeto(cam) && Array.isArray(cam.pts) ? cam.pts : [];
-      if (pts.length >= 2 && pts.every((pt) => ehObjeto(pt) && ehNumero(pt.x) && ehNumero(pt.y))) r.caminho = { ...cam, pts: pts.map(lerPonto), orientar: cam.orientar === true };
-      else { avisar(lugar, 'caminho de movimento ilegível (precisa de ao menos 2 pontos com x e y); foi descartado.'); delete r.caminho; }
+      const cam = ch.caminho, meio = ehObjeto(cam) && Array.isArray(cam.meio) ? cam.meio : null;
+      const vetor = (v) => (ehObjeto(v) && ehNumero(v.x) && ehNumero(v.y) ? { x: v.x, y: v.y } : { x: 0, y: 0 });
+      if (meio?.every((pt) => ehObjeto(pt) && ehNumero(pt.x) && ehNumero(pt.y))) r.caminho = { meio: meio.map(lerPonto), saida: vetor(cam.saida), chegada: vetor(cam.chegada), orientar: cam.orientar === true };
+      else { avisar(lugar, 'caminho de movimento ilegível (precisa da lista "meio", com x e y em cada ponto); foi descartado.'); delete r.caminho; }
     }
     if (ch.peca !== undefined) {
       if (!ehObjeto(ch.peca) || typeof ch.peca.id !== 'string') { avisar(lugar, 'peça ilegível; a chave ficou sem ela.'); delete r.peca; return r; }

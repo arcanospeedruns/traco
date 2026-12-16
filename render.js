@@ -1,9 +1,9 @@
 // Desenho e interpolação. Não mexe na tela do editor: recebe um contexto de
 // Canvas 2D e desenha. O mesmo arquivo vai dentro do HTML exportado.
-import { chaveAntes, chaveDepois, tempoPeca, pecaDe } from './projeto.js';
+import { chaveAntes, chaveDepois, indices, tempoPeca, pecaDe } from './projeto.js';
 import { IDENTIDADE, transladar, girar, escalar } from './matriz.js';
 import { formasIguais } from './reamostrar.js';
-import { desvioCaminho } from './caminho.js';
+import { curvaDoCaminho, noCaminho } from './caminho.js';
 
 // Toda forma é um caminho de curvas de Bézier cúbicas. Cada ponto tem uma
 // alça (hx, hy): a curva sai do ponto na direção +alça e chega nele vindo de
@@ -100,31 +100,81 @@ function conteudoChave(ch, d, pecas) {
 // trecho de n quadros até a chave seguinte.
 export const progresso = (a, d, n) => (SUAVIZACOES[a.suavizar] ?? SUAVIZACOES.linear)(d / n);
 
+// Pivô da chave k: o centro das formas ou a origem da peça. Uma chave sem
+// desenho (F7) usa o da última chave antes dela que tem desenho, para a
+// interpolação e o caminho de movimento não irem para o canto (0, 0).
+export function pivoDaChave(camada, k, pecas) {
+  for (const i of [k, ...indices(camada).filter((i) => i < k).reverse()]) {
+    const ch = camada.chaves[i];
+    if (ch.peca) return pecaDe(pecas, ch.peca.id)?.origem ?? { x: 0, y: 0 };
+    if (ch.formas.length) return centro(ch.formas);
+  }
+  return { x: 0, y: 0 };
+}
+
+// Onde fica o pivô da chave k no nível (cena ou peça): x/y mais o pivô.
+export function posicaoChave(camada, k, pecas) {
+  const t = camada.chaves[k].transf, pivo = pivoDaChave(camada, k, pecas);
+  return { x: t.x + pivo.x, y: t.y + pivo.y };
+}
+
+// Curva do caminho de movimento que começa na chave i (caminho.js), se ele
+// vale: a chave tem caminho, interpola e há uma chave depois. Senão, null.
+export function curvaDoTrecho(camada, i, pecas, j = chaveDepois(camada, i)) {
+  const a = camada.chaves[i];
+  if (!a?.caminho || !a.interpolar || j < 0) return null;
+  return curvaDoCaminho(a.caminho, posicaoChave(camada, i, pecas), posicaoChave(camada, j, pecas));
+}
+
+// Ângulo entre −180 e 180.
+const embrulhar = (a) => a - 360 * Math.round(a / 360);
+
+// Orientar pelo caminho: a rotação guardada numa chave passa a contar a
+// partir da direção do caminho (0 = alinhada com ele). Vale a direção de
+// chegada, se o trecho que termina na chave orienta; senão a de saída, se o
+// trecho que começa nela orienta. Devolve quanto somar à rotação guardada
+// da chave i (0 sem orientar). h: a chave antes de i.
+export function giroNaChave(camada, i, pecas, h = chaveAntes(camada, i - 1)) {
+  const chega = h >= 0 && camada.chaves[h].caminho?.orientar ? curvaDoTrecho(camada, h, pecas, i) : null;
+  if (chega) return embrulhar(chega.amostras.at(-1).ang);
+  const sai = camada.chaves[i].caminho?.orientar ? curvaDoTrecho(camada, i, pecas) : null;
+  return sai ? sai.amostras[0].ang : 0;
+}
+
 // O que a camada mostra no quadro q: formas (ou peça), transformação e pivô.
 // pecas: projeto.pecas, para as chaves que mostram uma peça.
-// Com caminho na chave A (caminho.js), x/y continuam indo de A a B e somam o
-// desvio da curva em relação à reta entre as pontas dela; com as pontas nas
-// chaves (o editor cuida disso), o pivô anda exatamente sobre a curva.
+// Com caminho (caminho.js), x/y continuam indo de A a B e somam a diferença
+// entre a curva e a reta de A a B: o pivô anda sobre a curva. Com orientar,
+// a rotação é a direção da curva mais a rotação de A (relativa à direção de
+// saída) indo até a de B (relativa à de chegada): sem pulo em A nem em B.
 export function estadoCamada(camada, q, pecas) {
   const i = chaveAntes(camada, q);
   if (i < 0) return null;
   const a = camada.chaves[i], j = chaveDepois(camada, q), ca = conteudoChave(a, q - i, pecas);
+  const giroA = giroNaChave(camada, i, pecas);
   // No próprio quadro-chave mostra a chave como ela é (é ela que se edita).
-  if (!a.interpolar || j < 0 || q === i) return { ...ca, transf: a.transf };
+  if (!a.interpolar || j < 0 || q === i) return { ...ca, transf: giroA ? { ...a.transf, rot: a.transf.rot + giroA } : a.transf };
   const b = camada.chaves[j];
   const t = progresso(a, q - i, j - i);
   const transf = { ...a.transf };
   for (const k in transf) transf[k] = mistura(a.transf[k], b.transf[k], t);
-  if (a.caminho?.pts?.length >= 2) {
-    const d = desvioCaminho(a.caminho, t);
-    transf.x += d.x; transf.y += d.y; transf.rot += d.rot;
+  const curva = curvaDoTrecho(camada, i, pecas, j), p = curva && noCaminho(curva, t);
+  if (p) {
+    const pa = curva.pts[0], pb = curva.pts.at(-1);
+    transf.x += p.x - mistura(pa.x, pb.x, t);
+    transf.y += p.y - mistura(pa.y, pb.y, t);
+  }
+  if (p && a.caminho.orientar) transf.rot = p.ang + mistura(a.transf.rot + giroA - curva.amostras[0].ang, b.transf.rot, t);
+  else {
+    const giroB = giroNaChave(camada, j, pecas, i);
+    if (giroA || giroB) transf.rot = mistura(a.transf.rot + giroA, b.transf.rot + giroB, t);
   }
   // Com peça de um dos lados só a transformação anda; o conteúdo é o de A
   // (o tempo de dentro da peça continua correndo).
   if (a.peca || b.peca) return { ...ca, transf };
   const formas = misturarFormas(a.formas, b.formas, t);
-  const cb = centro(b.formas);
-  return { formas, transf, pivo: { x: mistura(ca.pivo.x, cb.x, t), y: mistura(ca.pivo.y, cb.y, t) } };
+  const pa = pivoDaChave(camada, i, pecas), pb = pivoDaChave(camada, j, pecas);
+  return { formas, transf, pivo: { x: mistura(pa.x, pb.x, t), y: mistura(pa.y, pb.y, t) } };
 }
 
 // Matriz da camada ([a,b,c,d,e,f], ver matriz.js): move para (x, y) e

@@ -8,7 +8,7 @@ import { estadoCamada, matriz, caminho } from './render.js';
 import { inverter, aplicar, multiplicar } from './matriz.js';
 import { ponto, retangulo, elipse } from './formas.js';
 import { caixaInstancia } from './pecas.js';
-import { trechoNoQuadro, dividirTrecho } from './editar-caminho.js';
+import { dividirTrecho, alcasDoCaminho, moverAlca } from './editar-caminho.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -30,7 +30,7 @@ export function chaveEditavel(ed) {
     const e = estadoAtual(ed), i = chaveAntes(c, ed.q), antes = c.chaves[i];
     c.chaves[ed.q] = { formas: copiar(e.formas), transf: { ...e.transf }, interpolar: antes?.interpolar ?? false, suavizar: antes?.suavizar ?? 'linear' };
     if (antes?.peca && e.peca) c.chaves[ed.q].peca = { ...antes.peca, inicio: antes.peca.modo === 'parada' ? antes.peca.inicio : e.peca.q };
-    dividirTrecho(c, i, ed.q);
+    dividirTrecho(c, i, ed.q, ed.projeto.pecas);
   }
   return c.chaves[ed.q];
 }
@@ -92,11 +92,17 @@ function arrastarForma(gerar) {
   };
 }
 
-// Índice do ponto do caminho de movimento (do trecho atual) sob o ponto p do
-// palco, ou -1. Camada escondida não mostra o caminho, então não o pega.
-export function pontoDoCaminho(ed, p) {
-  const c = camadaAtual(ed), cam = c?.visivel ? trechoNoQuadro(c, ed.q)?.a.caminho : null, l = noNivel(ed, p);
-  return cam ? cam.pts.findIndex((q) => dist(q, l) < 6) : -1;
+// Alça do caminho de movimento (editar-caminho.js) sob o ponto p do palco,
+// ou null. O raio é de uns 7 pixels na tela, com qualquer zoom. Camada
+// escondida não mostra o caminho, então não o pega.
+export function alcaSob(ed, p) {
+  const c = camadaAtual(ed);
+  if (!c?.visivel) return null;
+  const [a, b] = ed.contexto(), tela = ed.ctx.canvas?.getBoundingClientRect?.().width || 0;
+  const raio = (7 * (tela ? ed.ctx.canvas.width / tela : 1)) / Math.hypot(a, b), l = noNivel(ed, p);
+  let melhor = null;
+  for (const h of alcasDoCaminho(c, ed.q, ed.projeto.pecas)) if (dist(h, l) < raio && (!melhor || dist(h, l) < dist(melhor, l))) melhor = h;
+  return melhor;
 }
 
 // Caneta Bézier, usada para formas e para o caminho de movimento.
@@ -136,15 +142,15 @@ export const ferramentas = {
   // interpolação de forma). Delete apaga a selecionada (main.js).
   // Uma peça se seleciona inteira (ed.sel = 0) e arrastar muda x/y da chave,
   // como a ferramenta Mover. Clicar numa peça de outra camada passa para
-  // aquela camada. Os pontos do caminho de movimento (quadradinhos azuis)
-  // também se arrastam; as pontas levam a chave junto.
+  // aquela camada. Os pontos do caminho de movimento (quadradinhos azuis) e
+  // as alças deles também se arrastam.
   selecionar: (() => {
-    let ultimo = null, inicio = null, no = -1, peca = false, ptCaminho = -1;
+    let ultimo = null, inicio = null, no = -1, peca = false, alca = null;
     return {
       baixo(ed, p) {
         inicio = p; ultimo = null; no = -1;
-        ptCaminho = pontoDoCaminho(ed, p);
-        if (ptCaminho >= 0) { ultimo = noNivel(ed, p); return; }
+        alca = alcaSob(ed, p);
+        if (alca) { ultimo = noNivel(ed, p); return; }
         peca = !!estadoAtual(ed).peca;
         if (!peca) {
           const l = local(ed, p), atual = estadoAtual(ed).formas[ed.sel];
@@ -160,11 +166,9 @@ export const ferramentas = {
         // Só muda (e só cria quadro-chave) quando o mouse anda de verdade:
         // dois cliques parados não mexem em nada.
         if (inicio) { if (dist(p, inicio) < 2) return; inicio = null; ed.antesDeMudar(); }
-        if (ptCaminho >= 0) {
-          const agora = noNivel(ed, p), dx = agora.x - ultimo.x, dy = agora.y - ultimo.y, tr = trechoNoQuadro(camadaAtual(ed), ed.q), pts = tr.a.caminho.pts;
-          pts[ptCaminho].x += dx; pts[ptCaminho].y += dy;
-          const ponta = ptCaminho === 0 ? tr.a : ptCaminho === pts.length - 1 ? tr.b : null;
-          if (ponta) { ponta.transf.x += dx; ponta.transf.y += dy; }
+        if (alca) {
+          const agora = noNivel(ed, p);
+          moverAlca(camadaAtual(ed), ed.q, alca, { x: alca.x + agora.x - ultimo.x, y: alca.y + agora.y - ultimo.y });
           ultimo = agora;
           return;
         }
@@ -178,7 +182,7 @@ export const ferramentas = {
         (no >= 0 ? [pts[no]] : pts).forEach((q) => { q.x += dx; q.y += dy; });
         ultimo = agora;
       },
-      cima() { ultimo = null; },
+      cima() { ultimo = null; alca = null; },
     };
   })(),
 
