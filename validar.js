@@ -12,7 +12,9 @@ const CAMPOS = {
   peca: ['nome', 'origem', 'quadros', 'camadas'],
   origem: ['x', 'y'],
   camada: ['nome', 'visivel', 'chaves'],
-  chave: ['formas', 'transf', 'interpolar', 'suavizar', 'peca'],
+  chave: ['formas', 'transf', 'interpolar', 'suavizar', 'peca', 'caminho'],
+  caminho: ['meio', 'saida', 'chegada', 'orientar'],
+  vetor: ['x', 'y'],
   instancia: ['id', 'inicio', 'modo'],
   transf: ['x', 'y', 'rot', 'escala', 'alfa'],
   forma: ['pts', 'fechado', 'traco', 'esp', 'preench'],
@@ -88,6 +90,15 @@ export function validarProjeto(p) {
         }
         if (!Array.isArray(ch.formas)) { erro(`${ck}.formas`, 'deve ser uma lista [...] (pode ser vazia)'); continue; }
         ch.formas.forEach((f, j) => validarForma(f, `${ck}.formas[${j}]`));
+        if (ch.caminho !== undefined && objeto(ch.caminho, `${ck}.caminho`, 'caminho')) {
+          const cc = `${ck}.caminho`;
+          campo(ch.caminho, 'orientar', cc, logico);
+          for (const k of ['saida', 'chegada']) {
+            if (ch.caminho[k] !== undefined && objeto(ch.caminho[k], `${cc}.${k}`, 'vetor')) for (const c of ['x', 'y']) campo(ch.caminho[k], c, `${cc}.${k}`, numero(-Infinity), true);
+          }
+          if (!Array.isArray(ch.caminho.meio)) erro(`${cc}.meio`, 'deve ser uma lista de pontos {x, y, hx, hy} (pode ser vazia)');
+          else validarPontos(ch.caminho.meio, cc, 'meio');
+        }
         if (ch.peca !== undefined && objeto(ch.peca, `${ck}.peca`, 'instancia')) {
           campo(ch.peca, 'id', `${ck}.peca`, (v) => (typeof v !== 'string' ? 'deve ser texto' : Object.hasOwn(pecas, v) ? null : `a peça "${v}" não existe em "pecas"`), true);
           campo(ch.peca, 'inicio', `${ck}.peca`, numero(0, true));
@@ -106,8 +117,12 @@ export function validarProjeto(p) {
     campo(f, 'esp', cf, numero(0));
     if (!Array.isArray(f.pts)) return erro(`${cf}.pts`, 'deve ser uma lista de pontos {x, y, hx, hy}');
     if (!f.pts.length) erro(`${cf}.pts`, 'precisa de ao menos 1 ponto');
-    f.pts.forEach((pt, k) => {
-      const cp = `${cf}.pts[${k}]`;
+    validarPontos(f.pts, cf);
+  }
+
+  function validarPontos(pts, base, nome = 'pts') {
+    pts.forEach((pt, k) => {
+      const cp = `${base}.${nome}[${k}]`;
       if (!objeto(pt, cp, 'ponto')) return;
       for (const c of ['x', 'y']) campo(pt, c, cp, numero(-Infinity), true);
       for (const c of ['hx', 'hy', 'ex', 'ey']) campo(pt, c, cp, numero(-Infinity));

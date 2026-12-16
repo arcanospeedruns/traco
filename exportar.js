@@ -79,7 +79,7 @@ export function exportarVideo(projeto, nome, aoTerminar) {
 
 // Arquivos que vão dentro do HTML exportado: render.js e tudo que ele importa.
 // Todos viram um script só, então não podem repetir nomes no nível de cima.
-export const ARQUIVOS_TOCADOR = ['./projeto.js', './matriz.js', './reamostrar.js', './render.js'];
+export const ARQUIVOS_TOCADOR = ['./projeto.js', './matriz.js', './reamostrar.js', './caminho.js', './render.js'];
 
 // Junta os textos dos arquivos tirando as linhas import/export.
 export const juntarCodigo = (textos) => textos.join('\n').replace(/^import .*$/gm, '').replace(/^export /gm, '');

@@ -53,7 +53,9 @@ header { display: flex; align-items: center; gap: 18px; padding: 8px 14px; backg
 #trilha strong { color: var(--destaque); }
 #trilha .rotulo { margin-left: 8px; }
 #campos-peca p { margin: 10px 0 4px; }
-#campos-peca button, #transformar { width: 100%; margin-top: 6px; }
+#campos-peca button, #transformar, #campos-caminho button { width: 100%; margin-top: 6px; }
+#campos-caminho p { margin: 10px 0 0; font-size: 12px; }
+.propriedades button.ativo { background: var(--destaque); color: #10302d; }
 .propriedades input[type="text"] { width: 120px; }
 #lista-pecas { list-style: none; margin: 0; padding: 0; }
 #lista-pecas li { display: grid; grid-template-columns: 40px 1fr; gap: 2px 8px; align-items: center; padding: 4px 0; cursor: grab; }
@@ -84,6 +86,7 @@ header { display: flex; align-items: center; gap: 18px; padding: 8px 14px; backg
 .celula.interp { background: rgba(57, 197, 187, 0.35); }
 .celula.peca { background: rgba(242, 177, 52, 0.4); }
 .celula.peca.interp { background: rgba(242, 177, 52, 0.7); }
+.celula.com-caminho { box-shadow: inset 0 -3px 0 #6f8cff; }
 .celula.chave::after, .celula.chave-vazia::after { content: ""; position: absolute; left: 3px; bottom: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--texto); }
 .celula.chave-vazia::after { background: none; border: 1.5px solid var(--texto); width: 4px; height: 4px; }
 .agulha { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--quente); pointer-events: none; z-index: 3; }

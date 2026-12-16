@@ -53,6 +53,7 @@ são inteiros de 0 a `quadros - 1`, escritos como texto (`"0"`, `"12"`).
 | `interpolar` | true/false: anima até a próxima chave | `false` |
 | `suavizar` | nome da suavização (tabela abaixo) | `"linear"` |
 | `peca` | instância de peça (veja Peças); com ela, `formas` fica `[]` | nenhuma |
+| `caminho` | caminho de movimento até a próxima chave (veja Caminho de movimento) | nenhum |
 
 `transf` (todos opcionais, pode escrever só os que mudam):
 
@@ -65,7 +66,9 @@ são inteiros de 0 a `quadros - 1`, escritos como texto (`"0"`, `"12"`).
 
 O **pivô** é o centro da caixa dos pontos (sem contar as alças) de todas as
 formas da chave. Se as formas mudam de uma chave para a outra, o pivô também
-muda; para girar algo sem que ele "ande", mantenha as formas iguais.
+muda; para girar algo sem que ele "ande", mantenha as formas iguais. Uma
+chave sem formas (chave vazia) usa o pivô da última chave com desenho antes
+dela.
 
 ## Forma
 
@@ -129,6 +132,76 @@ cada quadro `q` entre as duas usa `t = suavizar((q − A) / (B − A))`:
 - Sem `interpolar`, a chave A fica parada até o quadro B − 1.
 
 Para um ciclo (loop) num jogo, faça a última chave igual à primeira.
+
+## Caminho de movimento
+
+Com `caminho` numa chave A que tem `interpolar: true`, a camada (formas ou
+peça) vai até a chave B seguindo uma curva em vez da linha reta.
+
+As **pontas** da curva não são guardadas: são sempre as posições das chaves,
+`posição = transf.x/y + pivô` (o pivô é o centro das formas, ou a origem da
+peça; uma chave sem desenho usa o pivô da última chave com desenho antes
+dela). Assim, mover A ou B leva a curva junto. O caminho guarda só o resto:
+
+| Campo | Tipo | Padrão |
+|---|---|---|
+| `meio` | lista de pontos do meio (pode ser vazia), iguais aos das formas (`x`, `y`, `hx`, `hy` e, se quiser, `ex`, `ey`) | obrigatório |
+| `saida` | `{x, y}`: alça da curva em A (a curva sai de A nessa direção) | `{x: 0, y: 0}` |
+| `chegada` | `{x, y}`: alça da curva em B (a curva chega em B vindo de B − `chegada`) | `{x: 0, y: 0}` |
+| `orientar` | true/false: gira a camada pela direção do caminho | `false` |
+
+O `x`/`y` de um ponto do meio é **relativo à reta de A até B**: o ponto `k`
+(contando de 0) de `n` fica em `A + (B − A)·(k+1)/(n+1) + (x, y)`. Com um ponto
+só, `(0, -50)` é "50 acima do meio da reta". Mover B estica a curva como um
+elástico: um ponto perto de B anda quase junto com B, um perto de A quase
+não anda. Com A e B no mesmo lugar (um laço), os pontos são só deslocamentos
+a partir de A. As alças (`hx`/`hy`, `ex`/`ey`, `saida`, `chegada`) são
+vetores, como nas formas, e não mudam quando A ou B se movem.
+
+O caminho é sempre aberto. Em cada quadro entre A e B:
+
+1. `t = suavizar((q − A) / (B − A))`, como sempre.
+2. `t` vira uma fração do **comprimento** do caminho: o ponto do caminho a
+   `t·comprimento` do começo (velocidade constante ao longo da curva; a
+   suavização continua valendo). `t` fora de 0 a 1 (antecipação,
+   continuidade) segue reto na direção da ponta.
+3. `x`/`y` misturados de A a B, como sempre, **mais** a diferença entre esse
+   ponto e a reta de A até B: o pivô anda sobre a curva.
+
+**Orientar.** Com `orientar`, a `rot` guardada nas chaves passa a contar a
+partir da direção do caminho (0 = alinhada com a curva):
+
+- No quadro A, aparece `rot de A + direção de saída` (se o trecho que chega
+  em A também orienta, vale a direção de chegada desse trecho).
+- No quadro B, aparece `rot de B + direção de chegada`.
+- No meio, `direção no ponto + (rot de A relativa à saída, misturada até rot
+  de B)`. Não há pulo em A nem em B.
+
+As direções são ângulos em graus (0 = para a direita, 90 = para baixo). A de
+saída fica entre −180 e 180; dentro do trecho a direção é contada sem pulos
+(um laço completo gira 360); a de chegada que aparece em B é trazida para
+entre −180 e 180, para o trecho seguinte não "desenrolar" a volta. Nada é
+gravado nas chaves: desligar `orientar` só faz a `rot` guardada voltar a
+valer como está. Sem `interpolar` ou sem chave depois, `caminho` fica
+guardado mas não muda nada. O caminho não aparece no desenho nem nas
+exportações.
+
+Ao abrir, um `caminho` sem a lista `meio` (ou com ponto sem `x`/`y`
+numéricos) é retirado com aviso, e a camada volta a ir reto; `saida` ou
+`chegada` ilegíveis viram `{x: 0, y: 0}`.
+
+Exemplo: `exemplos/caminho.json` (um avião de papel dá uma volta orientado
+pelo caminho; uma bola pula num arco). Uma meia volta de raio 100, de A em
+(100, 0) até B em (−100, 0), passando por (0, 100):
+
+```json
+"caminho": {
+  "meio": [{ "x": 0, "y": 100, "hx": -55.23, "hy": 0 }],
+  "saida": { "x": 0, "y": 55.23 },
+  "chegada": { "x": 0, "y": -55.23 },
+  "orientar": true
+}
+```
 
 ## Peças
 

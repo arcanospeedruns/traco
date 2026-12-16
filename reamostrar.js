@@ -54,7 +54,7 @@ export function reamostrar(pts, fechado, alvo) {
 }
 
 // Mesmo desenho percorrido ao contrário: saída e entrada trocam de papel.
-function inverterSentido(pts) {
+export function inverterSentido(pts) {
   return [...pts].reverse().map((p) => {
     const e = entradaDe(p);
     return comEntrada({ ...p, hx: -e.x, hy: -e.y }, -p.hx, -p.hy);

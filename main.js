@@ -2,9 +2,10 @@
 // O editor edita um "alvo": a cena (o projeto) ou uma peça aberta por dentro.
 // ed.alvo() devolve o alvo e ed.q/ed.camada são o quadro e a camada dele;
 // ed.pilha guarda o quadro e a camada de cada nível de fora.
-import { novoProjeto, novaCamada, novaChave, chaveAntes, criarHistorico, MODOS_PECA, pecaDe } from './projeto.js';
-import { desenharCamadas, desenharCamada, desenharQuadro, estadoCamada, caminho, matriz } from './render.js';
-import { ferramentas, chaveEditavel, matrizAtual, estadoAtual, noNivel, naInstancia, acharForma } from './ferramentas.js';
+import { novoProjeto, novaCamada, novaChave, chaveAntes, indices, criarHistorico, MODOS_PECA, pecaDe } from './projeto.js';
+import { desenharCamadas, desenharCamada, desenharQuadro, estadoCamada, caminho, matriz, curvaDoTrecho, giroNaChave } from './render.js';
+import { ferramentas, chaveEditavel, matrizAtual, estadoAtual, noNivel, naInstancia, acharForma, COR_CAMINHO } from './ferramentas.js';
+import { trechoNoQuadro, definirCaminho, mudarOrientar, apagarCaminho, chaveComCaminho, alcasDoCaminho, dividirTrecho } from './editar-caminho.js';
 import { transformarEmPeca, soltarPeca, motivoParaNaoTransformar, podeInserir, caixaInstancia } from './pecas.js';
 import { montarBiblioteca, TIPO_PECA } from './biblioteca.js';
 import { IDENTIDADE, multiplicar } from './matriz.js';
@@ -95,20 +96,38 @@ const ed = {
   // Peça aberta: deixa a peça mais longa até o quadro q e vai para ele
   // (células apagadas da linha do tempo, F6/F7 no último quadro).
   estender(q, camada) {
-    ferramentas.caneta.terminar(ed);
+    terminarCanetas();
     if (!ed.pilha.length || q < ed.alvo().quadros) return ed.irPara(q, camada);
     ed.antesDeMudar();
     ed.alvo().quadros = q + 1;
     mostrarAviso(`A peça agora tem ${q + 1} quadros.`);
     ed.irPara(q, camada);
   },
+  // Ferramenta Caminho (ferramentas.js): só num trecho com interpolação.
+  podeDesenharCaminho() {
+    if (trechoNoQuadro(ed.alvo().camadas[ed.camada], ed.q)) return true;
+    mostrarAviso('O caminho vale entre duas chaves: ligue "Interpolar até a próxima chave" e tenha uma chave depois desta.');
+    return false;
+  },
+  definirCaminho(pts) {
+    const camada = ed.alvo().camadas[ed.camada];
+    if (!ed.podeDesenharCaminho()) return;
+    ed.antesDeMudar();
+    definirCaminho(camada, ed.q, pts, ed.projeto.pecas);
+    if (ed.ferramenta === 'caminho') escolherFerramenta('selecionar'); else ed.atualizar();
+    mostrarAviso('Pronto: entre estas duas chaves a camada vai do começo ao fim do caminho. Com a seta (Selecionar), arraste os quadradinhos e as bolinhas azuis para ajustar a curva.');
+  },
   irPara(q, camada) {
-    ferramentas.caneta.terminar(ed);
+    terminarCanetas();
     ed.q = Math.max(0, Math.min(ed.alvo().quadros - 1, q));
     ed.camada = camada; ed.sel = -1;
     ed.atualizar();
   },
 };
+
+// Termina o que a caneta (ou a ferramenta Caminho) estiver desenhando.
+function terminarCanetas() { ferramentas.caneta.terminar(ed); ferramentas.caminho.terminar(ed); }
+const canetaPendente = () => ferramentas.caneta.pendente() || ferramentas.caminho.pendente();
 
 // ---- Níveis (cena e peças abertas) ----
 const lugar = () => ({ pilha: ed.pilha, q: ed.q, camada: ed.camada });
@@ -145,7 +164,7 @@ function ajustarNiveis() {
 
 function entrarNaPeca(id, camada = -1) {
   if (!pecaDe(ed.projeto.pecas, id)) return;
-  ferramentas.caneta.terminar(ed);
+  terminarCanetas();
   const c = ed.alvo().camadas[camada], e = c && estadoCamada(c, ed.q, ed.projeto.pecas);
   ed.pilha.push({ id, q: ed.q, camada });
   // Abre no quadro de dentro que a instância mostrava.
@@ -156,7 +175,7 @@ function entrarNaPeca(id, camada = -1) {
 
 // Volta até o nível n (0 = cena).
 function sairPara(n) {
-  ferramentas.caneta.terminar(ed);
+  terminarCanetas();
   while (ed.pilha.length > n) { const t = ed.pilha.pop(); ed.q = t.q; ed.camada = Math.max(0, t.camada); }
   ed.sel = -1;
   ed.atualizar();
@@ -195,6 +214,23 @@ function desenhar() {
   }
   desenharCamadas(ctx, alvo, ed.q, p.pecas);
   if (ed.tocando) return;
+
+  // Caminhos de movimento da camada atual, tracejados (só aqui, nunca nas
+  // exportações); o que se edita neste quadro com os pontos do meio
+  // (quadradinhos) e as alças (bolinhas) que se arrastam com a seta.
+  const camada = alvo.camadas[ed.camada], z = 1 / Math.hypot(nivel.m[0], nivel.m[1]);
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = COR_CAMINHO; ctx.lineWidth = 2 * z; ctx.setLineDash([7 * z, 5 * z]);
+  for (const i of camada.visivel ? indices(camada) : []) {
+    const curva = curvaDoTrecho(camada, i, p.pecas);
+    if (curva) { caminho(ctx, { pts: curva.pts, fechado: false }); ctx.stroke(); }
+  }
+  ctx.setLineDash([]); ctx.lineWidth = z;
+  for (const h of camada.visivel ? alcasDoCaminho(camada, ed.q, p.pecas) : []) {
+    if (h.de) { ctx.beginPath(); ctx.moveTo(h.de.x, h.de.y); ctx.lineTo(h.x, h.y); ctx.stroke(); ctx.beginPath(); ctx.arc(h.x, h.y, 3 * z, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = '#ffffff'; ctx.fillRect(h.x - 3.5 * z, h.y - 3.5 * z, 7 * z, 7 * z); ctx.fillStyle = COR_CAMINHO; ctx.strokeRect(h.x - 3.5 * z, h.y - 3.5 * z, 7 * z, 7 * z); }
+  }
+  ctx.restore();
 
   // Por cima: forma selecionada e prévia da ferramenta, no espaço da camada.
   ctx.save();
@@ -250,7 +286,8 @@ canvas.ondragover = (e) => { if (e.dataTransfer.types.includes(TIPO_PECA)) e.pre
 canvas.ondrop = (e) => { e.preventDefault(); porNoPalco(e.dataTransfer.getData(TIPO_PECA), pontoDoMouse(e)); };
 
 function escolherFerramenta(nome) {
-  ferramentas.caneta.terminar(ed);
+  if (nome === 'caminho' && !ed.podeDesenharCaminho()) return;
+  terminarCanetas();
   ed.ferramenta = nome;
   $$('[data-f]').forEach((b) => b.classList.toggle('ativo', b.dataset.f === nome));
   canvas.style.cursor = nome === 'mover' ? 'move' : nome === 'selecionar' ? 'default' : 'crosshair';
@@ -271,6 +308,24 @@ function preencherPainel() {
   $('#interpolar').checked = !!chave?.interpolar;
   $('#suavizar').value = chave?.suavizar ?? 'linear';
   $('#interpolar').disabled = $('#suavizar').disabled = !chave;
+  // Caminho de movimento do trecho atual. Orientar e Apagar valem também
+  // para um caminho guardado que não está valendo (sem Interpolar).
+  const trecho = trechoNoQuadro(camada, ed.q), cam = chaveComCaminho(camada, ed.q)?.caminho;
+  $('#desenhar-caminho').disabled = !trecho;
+  $('#desenhar-caminho').textContent = cam ? 'Redesenhar caminho' : 'Desenhar caminho';
+  $('#desenhar-caminho').classList.toggle('ativo', ed.ferramenta === 'caminho');
+  const porque = !chave ? 'Crie um quadro-chave antes de desenhar um caminho' : !chave.interpolar ? 'Ligue Interpolar nesta chave para desenhar um caminho'
+    : 'O caminho vai até a próxima chave: crie uma chave depois desta (F6)';
+  $('[data-f="caminho"]').disabled = !trecho;
+  $('[data-f="caminho"]').title = (trecho ? 'Caminho de movimento: desenhe a curva que a camada segue até a próxima chave' : porque) + ' (C)';
+  $('#desenhar-caminho').title = trecho ? 'Desenhe com cliques (arraste para curvar) a curva que a camada vai seguir até a próxima chave' : porque;
+  $('#orientar').checked = !!cam?.orientar;
+  $('#orientar').disabled = $('#apagar-caminho').disabled = !cam;
+  $('#caminho-dica').textContent = cam && !trecho ? 'Esta chave guarda um caminho, mas ele só vale com Interpolar ligado e uma chave depois.'
+    : !trecho ? 'Para a camada seguir um caminho, ligue Interpolar e tenha uma chave depois desta.'
+    : ed.ferramenta === 'caminho' ? 'Clique no palco para pôr pontos (arraste para curvar). Enter termina.'
+    : cam ? 'Com a seta, arraste os quadradinhos e as bolinhas azuis para ajustar a curva. Para mudar as pontas, mova a camada nas chaves.'
+    : 'Aqui a camada vai em linha reta. Desenhe um caminho para ela fazer uma curva.';
   // Chave que mostra uma peça: como o tempo corre dentro dela.
   const peca = chave?.peca && pecaDe(p.pecas, chave.peca.id);
   $('#campos-peca').hidden = !peca;
@@ -297,7 +352,9 @@ $('#esp').onchange = (e) => { ed.esp = Math.max(0, Number(e.target.value)); };
 $$('[data-t]').forEach((i) => (i.onchange = () => {
   if (i.value === '' || !Number.isFinite(Number(i.value))) return preencherPainel();
   ed.antesDeMudar();
-  chaveEditavel(ed).transf[i.dataset.t] = Number(i.value);
+  const k = i.dataset.t, camada = ed.alvo().camadas[ed.camada];
+  // A rotação aparece como se vê; com Orientar, a guardada é relativa ao caminho.
+  chaveEditavel(ed).transf[k] = Number(i.value) - (k === 'rot' ? giroNaChave(camada, ed.q, ed.projeto.pecas) : 0);
   ed.atualizar();
 }));
 
@@ -310,6 +367,10 @@ function mudarTrecho(muda) {
   ed.atualizar();
 }
 $('#interpolar').onchange = (e) => mudarTrecho((c) => { c.interpolar = e.target.checked; });
+$('#desenhar-caminho').onclick = () => escolherFerramenta('caminho');
+const mudarCaminho = (muda) => { ed.antesDeMudar(); muda(ed.alvo().camadas[ed.camada]); ed.atualizar(); };
+$('#orientar').onchange = (e) => mudarCaminho((c) => mudarOrientar(c, ed.q, e.target.checked));
+$('#apagar-caminho').onclick = () => mudarCaminho((c) => apagarCaminho(c, ed.q));
 $('#suavizar').onchange = (e) => mudarTrecho((c) => { c.suavizar = e.target.value; });
 $('#peca-modo').onchange = (e) => mudarTrecho((c) => { if (c.peca && MODOS_PECA.includes(e.target.value)) c.peca.modo = e.target.value; });
 $('#peca-inicio').onchange = (e) => {
@@ -361,7 +422,7 @@ function porNoPalco(id, ponto) {
   if (!peca) return;
   if (!podeInserir(ed.projeto.pecas, id, ed.pilha.at(-1)?.id ?? null)) return mostrarAviso(`Não dá para pôr "${peca.nome}" aqui: ela ficaria dentro dela mesma.`);
   const l = noNivel(ed, ponto ?? { x: ed.projeto.largura / 2, y: ed.projeto.altura / 2 });
-  ferramentas.caneta.terminar(ed);
+  terminarCanetas();
   ed.antesDeMudar();
   const camada = novaCamada(peca.nome), chave = { ...novaChave(), peca: { id, inicio: 0, modo: 'repete' } };
   chave.transf.x = Math.round(l.x - peca.origem.x);
@@ -387,11 +448,22 @@ function novaChaveAqui(vazia) {
     if (ehChave(c, q)) return mostrarAviso('Este quadro e o seguinte já são quadros-chave.');
     if (q >= alvo.quadros && !ed.pilha.length) return mostrarAviso('Este já é o último quadro. Para continuar, aumente "Quadros" em Projeto.');
   }
-  ferramentas.caneta.terminar(ed);
+  terminarCanetas();
   ed.antesDeMudar();
   if (q >= alvo.quadros) { alvo.quadros = q + 1; mostrarAviso(`A peça agora tem ${q + 1} quadros.`); }
   ed.q = q; ed.sel = -1;
-  if (vazia) c.chaves[q] = novaChave(); else chaveEditavel(ed);
+  // A chave vazia fica com a transformação que a camada tinha (como F6, mas
+  // sem desenho) e continua a interpolação; no meio de um caminho de
+  // movimento, divide o caminho.
+  if (vazia) {
+    const i = chaveAntes(c, q), antes = c.chaves[i], e = antes && estadoAtual(ed);
+    c.chaves[q] = novaChave();
+    if (e) {
+      Object.assign(c.chaves[q], { interpolar: antes.interpolar, suavizar: antes.suavizar });
+      c.chaves[q].transf = { ...e.transf };
+      dividirTrecho(c, i, q, ed.projeto.pecas);
+    }
+  } else chaveEditavel(ed);
   ed.atualizar();
 }
 
@@ -412,7 +484,7 @@ const comandos = {
   transformar: () => {
     const alvo = ed.alvo(), camada = alvo.camadas[ed.camada], motivo = motivoParaNaoTransformar(camada, ed.q);
     if (motivo) return mostrarAviso(motivo);
-    ferramentas.caneta.terminar(ed);
+    terminarCanetas();
     ed.antesDeMudar();
     const { id } = transformarEmPeca(ed.projeto, camada, ed.q);
     ed.sel = -1;
@@ -422,7 +494,7 @@ const comandos = {
   // Ctrl+Shift+B: a peça vira desenho solto, igual ao que aparece agora.
   soltar: () => {
     if (!estadoAtual(ed).peca) return mostrarAviso('Esta camada não mostra uma peça neste quadro.');
-    ferramentas.caneta.terminar(ed);
+    terminarCanetas();
     ed.antesDeMudar();
     chaveEditavel(ed);
     const { opacidade } = soltarPeca(ed.projeto, ed.alvo().camadas[ed.camada], ed.q);
@@ -450,7 +522,7 @@ $('#cebola').onchange = desenhar;
 
 // ---- Tocar ----
 function tocar() {
-  ferramentas.caneta.terminar(ed);
+  terminarCanetas();
   ed.sel = -1;
   $('#tocar').textContent = '⏸';
   ed.tocando = setInterval(() => {
@@ -487,7 +559,7 @@ $('#salvar').onclick = () => salvarProjeto(ed.projeto, ed.nome);
 // (e para o quadro e a camada de então). Vale para desfazer e refazer.
 function voltarPara(passo) {
   if (!passo) return;
-  ferramentas.caneta.terminar(ed);
+  terminarCanetas();
   const { dados, lugar: l } = passo;
   ed.projeto = dados;
   if (JSON.stringify(l.pilha) !== JSON.stringify(ed.pilha)) Object.assign(ed, { pilha: l.pilha, q: l.q, camada: l.camada });
@@ -543,7 +615,7 @@ $('#folha-exportar').onclick = (e) => {
 };
 
 // ---- Teclado ----
-const ATALHOS = { v: 'selecionar', m: 'mover', p: 'caneta', b: 'pincel', r: 'retangulo', o: 'elipse', k: 'balde', e: 'borracha' };
+const ATALHOS = { v: 'selecionar', m: 'mover', p: 'caneta', b: 'pincel', r: 'retangulo', o: 'elipse', k: 'balde', e: 'borracha', c: 'caminho' };
 document.addEventListener('keydown', (e) => {
   // Não rouba teclas de campos de texto/número (cor e checkbox não contam).
   // Esc num campo do painel solta o campo e segue (sai da peça, termina a caneta).
@@ -559,9 +631,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'F7') { e.preventDefault(); return comandos.chaveVazia(); }
   if (e.key === 'F8') { e.preventDefault(); return comandos.transformar(); }
   if (e.key === ' ') { e.preventDefault(); return ed.tocando ? parar() : tocar(); }
-  // Esc: termina a caneta; sem nada na caneta, sai da peça aberta.
-  if (e.key === 'Escape' && !ferramentas.caneta.pendente() && ed.pilha.length) return sairPara(ed.pilha.length - 1);
-  if (e.key === 'Enter' || e.key === 'Escape') { ferramentas.caneta.terminar(ed); return ed.atualizar(); }
+  // Esc: termina a caneta (ou o caminho); sem nada pendente, sai da peça aberta.
+  if (e.key === 'Escape' && !canetaPendente() && ed.pilha.length) return sairPara(ed.pilha.length - 1);
+  if (e.key === 'Enter' || e.key === 'Escape') { terminarCanetas(); return ed.atualizar(); }
   if (e.key === ',' || e.key === 'ArrowLeft') return ed.irPara(ed.q - 1, ed.camada);
   if (e.key === '.' || e.key === 'ArrowRight') {
     if (ed.pilha.length && ed.q === ed.alvo().quadros - 1) return mostrarAviso('Último quadro da peça. Para ela ficar mais longa, clique numa célula apagada da linha do tempo ou aperte F6.');
