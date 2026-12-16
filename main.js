@@ -314,6 +314,11 @@ function preencherPainel() {
   $('#desenhar-caminho').disabled = !trecho;
   $('#desenhar-caminho').textContent = cam ? 'Redesenhar caminho' : 'Desenhar caminho';
   $('#desenhar-caminho').classList.toggle('ativo', ed.ferramenta === 'caminho');
+  const porque = !chave ? 'Crie um quadro-chave antes de desenhar um caminho' : !chave.interpolar ? 'Ligue Interpolar nesta chave para desenhar um caminho'
+    : 'O caminho vai até a próxima chave: crie uma chave depois desta (F6)';
+  $('[data-f="caminho"]').disabled = !trecho;
+  $('[data-f="caminho"]').title = (trecho ? 'Caminho de movimento: desenhe a curva que a camada segue até a próxima chave' : porque) + ' (C)';
+  $('#desenhar-caminho').title = trecho ? 'Desenhe com cliques (arraste para curvar) a curva que a camada vai seguir até a próxima chave' : porque;
   $('#orientar').checked = !!cam?.orientar;
   $('#orientar').disabled = $('#apagar-caminho').disabled = !cam;
   $('#caminho-dica').textContent = cam && !trecho ? 'Esta chave guarda um caminho, mas ele só vale com Interpolar ligado e uma chave depois.'
@@ -610,7 +615,7 @@ $('#folha-exportar').onclick = (e) => {
 };
 
 // ---- Teclado ----
-const ATALHOS = { v: 'selecionar', m: 'mover', p: 'caneta', b: 'pincel', r: 'retangulo', o: 'elipse', k: 'balde', e: 'borracha' };
+const ATALHOS = { v: 'selecionar', m: 'mover', p: 'caneta', b: 'pincel', r: 'retangulo', o: 'elipse', k: 'balde', e: 'borracha', c: 'caminho' };
 document.addEventListener('keydown', (e) => {
   // Não rouba teclas de campos de texto/número (cor e checkbox não contam).
   // Esc num campo do painel solta o campo e segue (sai da peça, termina a caneta).
