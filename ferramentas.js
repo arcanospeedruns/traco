@@ -93,9 +93,9 @@ function arrastarForma(gerar) {
 }
 
 // Índice do ponto do caminho de movimento (do trecho atual) sob o ponto p do
-// palco, ou -1.
+// palco, ou -1. Camada escondida não mostra o caminho, então não o pega.
 export function pontoDoCaminho(ed, p) {
-  const cam = trechoNoQuadro(camadaAtual(ed), ed.q)?.a.caminho, l = noNivel(ed, p);
+  const c = camadaAtual(ed), cam = c?.visivel ? trechoNoQuadro(c, ed.q)?.a.caminho : null, l = noNivel(ed, p);
   return cam ? cam.pts.findIndex((q) => dist(q, l) < 6) : -1;
 }
 
