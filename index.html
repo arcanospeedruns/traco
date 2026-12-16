@@ -40,6 +40,7 @@
       <button data-f="elipse" title="Elipse (O)"><svg viewBox="0 0 20 20"><ellipse cx="10" cy="10" rx="7" ry="5.5" fill="none" stroke-width="1.8"/></svg></button>
       <button data-f="balde" title="Balde: pinta o preenchimento (K)"><svg viewBox="0 0 20 20"><path d="M4 9l6-6 6 6-6 6zM16 12c1 2 2 3 1 4s-2-1-1-4z"/></svg></button>
       <button data-f="borracha" title="Borracha: apaga a forma (E)"><svg viewBox="0 0 20 20"><path d="M3 13l8-8 6 6-6 6H7zM7 17h10" fill="none" stroke-width="1.6"/></svg></button>
+      <button id="transformar-f" title="Transformar em peça (F8): o desenho todo desta camada vira uma peça"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2" fill="none" stroke-width="1.6" stroke-dasharray="3 2"/><circle cx="10" cy="10" r="3.2"/></svg></button>
       <hr>
       <label title="Cor do traço"><input type="color" id="cor-traco"></label>
       <label title="Cor do preenchimento"><input type="color" id="cor-preench"></label>
@@ -85,6 +86,7 @@
         </label>
         <label>Começa no quadro <input type="number" id="peca-inicio" min="1"></label>
         <button id="editar-peca" title="Também: dois cliques na peça">Editar peça</button>
+        <button id="soltar-peca" title="A peça vira desenho solto nesta chave, igual ao que aparece agora (Ctrl+Shift+B)">Soltar peça</button>
       </div>
 
       <!-- Só com uma peça aberta -->

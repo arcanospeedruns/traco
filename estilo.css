@@ -106,3 +106,6 @@ button.principal { background: var(--destaque); color: #10302d; border-color: va
 #aviso details { flex-basis: 100%; order: 3; color: var(--apagado); }
 #aviso ul { margin: 6px 0 0; padding-left: 18px; max-height: 160px; overflow: auto; user-select: text; }
 #aviso-fechar { border: 0; background: none; padding: 0 4px; }
+/* Linha do tempo de uma peça: quadros depois do fim, apagados */
+.celula.alem { opacity: 0.35; background: repeating-linear-gradient(135deg, transparent 0 3px, #2a2733 3px 5px); }
+.regua .celula.alem { background: none; }

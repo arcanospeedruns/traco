@@ -2,7 +2,9 @@
 // Bolinha = quadro-chave (vazada se não tem desenho); cinza = o quadro repete
 // a chave anterior; colorido = interpolação até a próxima chave; quadros que
 // mostram uma peça ficam com outra cor. Dentro de uma peça, mostra as
-// camadas e os quadros da peça (ed.alvo()).
+// camadas e os quadros da peça (ed.alvo()), mais células apagadas depois
+// do fim (até o número de quadros da cena): clicar numa delas deixa a peça
+// mais longa até ali (ed.estender).
 import { indices, chaveAntes, chaveDepois } from './projeto.js';
 
 export const LARGURA_CELULA = 14;
@@ -16,15 +18,16 @@ function el(tag, classe, texto) {
 
 export function montarLinhaDoTempo(raiz, ed) {
   raiz.replaceChildren();
-  const alvo = ed.alvo();
+  const alvo = ed.alvo(), total = ed.pilha.length ? Math.max(alvo.quadros, ed.projeto.quadros) : alvo.quadros;
+  const clicar = (q, n) => (q < alvo.quadros ? ed.irPara(q, n) : ed.estender(q, n));
 
   // Régua com os números dos quadros.
   const regua = el('div', 'linha regua');
   regua.append(el('div', 'nome-camada', ''));
   const numeros = el('div', 'celulas');
-  for (let q = 0; q < alvo.quadros; q++) {
-    const c = el('div', 'celula', (q + 1) % 5 === 0 || q === 0 ? String(q + 1) : '');
-    c.onclick = () => ed.irPara(q, ed.camada);
+  for (let q = 0; q < total; q++) {
+    const c = el('div', 'celula' + (q < alvo.quadros ? '' : ' alem'), (q + 1) % 5 === 0 || q === 0 ? String(q + 1) : '');
+    c.onclick = () => clicar(q, ed.camada);
     numeros.append(c);
   }
   regua.append(numeros);
@@ -53,7 +56,13 @@ export function montarLinhaDoTempo(raiz, ed) {
       if (chaves.includes(q)) c.classList.add(cheia ? 'chave' : 'chave-vazia');
       if (cheia) c.classList.add(chave.peca ? 'peca' : 'ocupado');
       if (i >= 0 && chave.interpolar && chaveDepois(camada, q) >= 0) c.classList.add('interp');
-      c.onclick = () => ed.irPara(q, n);
+      c.onclick = () => clicar(q, n);
+      celulas.append(c);
+    }
+    for (let q = alvo.quadros; q < total; q++) {
+      const c = el('div', 'celula alem');
+      c.title = 'Depois do fim da peça: clique para ela ficar mais longa até aqui';
+      c.onclick = () => clicar(q, n);
       celulas.append(c);
     }
     linha.append(nome, celulas);

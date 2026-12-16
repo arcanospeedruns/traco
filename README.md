@@ -39,7 +39,9 @@ no painel da direita.
 ## Animar
 
 - **Quadro-chave** (F6): guarda o desenho do quadro atual. **Chave vazia**
-  (F7) começa um desenho do zero. Shift+F6 apaga a chave.
+  (F7) começa um desenho do zero. Num quadro que já é chave, F6 e F7 criam a
+  chave no quadro seguinte (nada é apagado). Shift+F6 apaga a chave (a única
+  chave de uma camada fica).
 - Entre duas chaves a camada repete a primeira. Marque **Interpolar até a
   próxima chave** para o Traço animar sozinho posição, rotação, escala e
   opacidade (painel da direita).
@@ -61,6 +63,7 @@ no painel da direita.
 | Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) | Desfazer / refazer |
 | F6 / F7 / Shift+F6 | Quadro-chave / chave vazia / apagar chave |
 | F8 | Transformar em peça |
+| Ctrl+Shift+B | Soltar peça (vira desenho solto) |
 | Esc | Sair da peça aberta |
 
 ## Peças
@@ -69,13 +72,18 @@ Uma peça é um desenho que se reaproveita e tem a **própria linha do tempo**:
 anime a asa batendo uma vez dentro da peça e depois só mova o passarinho
 pela cena; a asa continua batendo sozinha.
 
-- **Transformar em peça** (F8): o desenho da camada atual vira uma peça. Ela
-  aparece na lista **Peças**, no painel da direita.
+- **Transformar em peça** (F8, ou o botão embaixo das ferramentas): o
+  desenho todo da camada atual, na chave em vigor, vira uma peça. Ela
+  aparece na lista **Peças**, no painel da direita. Uma chave que se
+  transforma em outra (mudar a forma) não vira peça: a animação mudaria.
 - **Editar por dentro**: dois cliques na peça (com Selecionar ou Mover) ou
   o botão **Editar peça**. A cena fica clarinha por baixo, para você
   desenhar no lugar certo. Lá dentro há camadas, quadros-chave e papel
-  vegetal como na cena; o número de quadros da peça fica em **Peça aberta**.
-  Volte pela trilha em cima do palco (Cena › Nome) ou com Esc.
+  vegetal como na cena. Para a peça ficar mais longa, clique numa das
+  células apagadas depois do fim da linha do tempo (ou aperte F6 no último
+  quadro); o número de quadros também fica em **Peça aberta**. Volte pela
+  trilha em cima do palco (Cena › Nome), com Esc ou com dois cliques no
+  vazio.
 - **Usar de novo**: arraste a peça da lista para o palco, ou clique em
   **Pôr**. Ela entra numa camada nova, no quadro atual. Mudou a peça, mudam
   todas as cópias.
@@ -86,6 +94,8 @@ pela cena; a asa continua batendo sozinha.
   repetir sem parar, tocar uma vez e parar, ou ficar parada num quadro; e em
   que quadro da peça ela começa (bom para duas cópias não baterem as asas
   juntas).
+- **Soltar peça** (Ctrl+Shift+B ou o botão no painel): a peça vira desenho
+  solto naquela chave, exatamente como aparece no quadro atual.
 - Na lista: dois cliques no nome renomeia; × apaga uma peça que não está em
   uso.
 

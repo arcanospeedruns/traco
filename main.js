@@ -4,8 +4,9 @@
 // ed.pilha guarda o quadro e a camada de cada nível de fora.
 import { novoProjeto, novaCamada, novaChave, chaveAntes, criarHistorico, MODOS_PECA, pecaDe } from './projeto.js';
 import { desenharCamadas, desenharCamada, desenharQuadro, estadoCamada, caminho, matriz } from './render.js';
-import { ferramentas, chaveEditavel, matrizAtual, estadoAtual, noNivel, naInstancia } from './ferramentas.js';
-import { transformarEmPeca, motivoParaNaoTransformar, podeInserir, pecaUsada, caixaInstancia, caixaCamadas } from './pecas.js';
+import { ferramentas, chaveEditavel, matrizAtual, estadoAtual, noNivel, naInstancia, acharForma } from './ferramentas.js';
+import { transformarEmPeca, soltarPeca, motivoParaNaoTransformar, podeInserir, caixaInstancia } from './pecas.js';
+import { montarBiblioteca, TIPO_PECA } from './biblioteca.js';
 import { IDENTIDADE, multiplicar } from './matriz.js';
 import { montarLinhaDoTempo, moverAgulha } from './linha-do-tempo.js';
 import { salvarProjeto, escolherArquivo, exportarVideo, exportarHTML, exportarPNG, exportarSVG, exportarFolha, nomeArquivo } from './exportar.js';
@@ -86,10 +87,20 @@ const ed = {
     montarLinhaDoTempo(tempo, ed);
     preencherPainel();
     montarTrilha();
-    montarBiblioteca();
+    montarBiblioteca(ed, { por: porNoPalco, editar: (id) => { sairPara(0); entrarNaPeca(id); } });
     desenhar();
     localStorage.setItem(GUARDA, JSON.stringify(ed.projeto));
     localStorage.setItem(GUARDA_NOME, ed.nome);
+  },
+  // Peça aberta: deixa a peça mais longa até o quadro q e vai para ele
+  // (células apagadas da linha do tempo, F6/F7 no último quadro).
+  estender(q, camada) {
+    ferramentas.caneta.terminar(ed);
+    if (!ed.pilha.length || q < ed.alvo().quadros) return ed.irPara(q, camada);
+    ed.antesDeMudar();
+    ed.alvo().quadros = q + 1;
+    mostrarAviso(`A peça agora tem ${q + 1} quadros.`);
+    ed.irPara(q, camada);
   },
   irPara(q, camada) {
     ferramentas.caneta.terminar(ed);
@@ -224,16 +235,17 @@ canvas.onpointerup = (e) => {
 };
 
 // Dois cliques numa peça (com Selecionar ou Mover) abre a peça para editar
-// por dentro. Procura da camada da frente para a de trás.
+// por dentro. Procura da camada da frente para a de trás. Dois cliques no
+// vazio, com uma peça aberta, voltam um nível.
 canvas.ondblclick = (e) => {
   if (ed.ferramenta !== 'selecionar' && ed.ferramenta !== 'mover') return;
   const ponto = pontoDoMouse(e), camadas = ed.alvo().camadas;
   const n = camadas.findIndex((c, i) => c.visivel && naInstancia(ed, ponto, i));
-  if (n >= 0) entrarNaPeca(estadoAtual(ed, n).peca.id, n);
+  if (n >= 0) return entrarNaPeca(estadoAtual(ed, n).peca.id, n);
+  if (ed.pilha.length && camadas.every((c, i) => !c.visivel || acharForma(ed, ponto, i) < 0)) sairPara(ed.pilha.length - 1);
 };
 
 // Arrastar uma peça da lista para o palco.
-const TIPO_PECA = 'application/x-traco-peca';
 canvas.ondragover = (e) => { if (e.dataTransfer.types.includes(TIPO_PECA)) e.preventDefault(); };
 canvas.ondrop = (e) => { e.preventDefault(); porNoPalco(e.dataTransfer.getData(TIPO_PECA), pontoDoMouse(e)); };
 
@@ -342,65 +354,6 @@ for (const k of ['largura', 'altura', 'fps', 'quadros']) {
 }
 $('#fundo').onchange = (e) => { ed.antesDeMudar(); ed.projeto.fundo = e.target.value; ed.atualizar(); };
 
-// ---- Lista de peças ----
-// Cada peça com miniatura, nome (dois cliques renomeia), Pôr no palco,
-// Editar e apagar (só se não aparece em lugar nenhum). Dá para arrastar a
-// peça para o palco.
-function montarBiblioteca() {
-  const pecas = ed.projeto.pecas ?? {}, ids = Object.keys(pecas), abertas = ed.pilha.map((t) => t.id);
-  $('#sem-pecas').hidden = ids.length > 0;
-  $('#lista-pecas').replaceChildren(...ids.map((id) => {
-    const peca = pecas[id], li = document.createElement('li');
-    li.draggable = true;
-    li.ondragstart = (e) => { e.dataTransfer.setData(TIPO_PECA, id); e.dataTransfer.effectAllowed = 'copy'; };
-    const nomePeca = Object.assign(document.createElement('span'), { textContent: peca.nome, title: 'Dois cliques para renomear' });
-    nomePeca.ondblclick = () => renomearPeca(nomePeca, peca);
-    const botao = (texto, titulo, acao, desligado = false) => Object.assign(document.createElement('button'), { textContent: texto, title: titulo, onclick: acao, disabled: desligado });
-    const acoes = document.createElement('div');
-    acoes.append(
-      botao('Pôr', 'Pôr no palco numa camada nova, no quadro atual (ou arraste a peça para o palco)', () => porNoPalco(id)),
-      botao('Editar', 'Editar a peça por dentro', () => { sairPara(0); entrarNaPeca(id); }),
-      botao('×', pecaUsada(ed.projeto, id) ? 'Só dá para apagar uma peça que não aparece em lugar nenhum' : 'Apagar peça', () => apagarPeca(id), pecaUsada(ed.projeto, id) || abertas.includes(id)));
-    li.append(miniatura(peca), nomePeca, acoes);
-    return li;
-  }));
-}
-
-// Miniatura: o primeiro quadro da peça, encaixado num canvas pequeno.
-function miniatura(peca) {
-  const c = Object.assign(document.createElement('canvas'), { width: 40, height: 30, className: 'miniatura' });
-  const cx = caixaCamadas(peca.camadas, 0, ed.projeto.pecas);
-  if (!cx) return c;
-  const m = c.getContext('2d'), w = Math.max(1, cx.x1 - cx.x0), h = Math.max(1, cx.y1 - cx.y0), s = Math.min(34 / w, 24 / h);
-  m.setTransform(s, 0, 0, s, 20 - s * (cx.x0 + w / 2), 15 - s * (cx.y0 + h / 2));
-  desenharCamadas(m, peca, 0, ed.projeto.pecas);
-  return c;
-}
-
-function renomearPeca(span, peca) {
-  span.contentEditable = 'true';
-  span.focus();
-  getSelection().selectAllChildren(span);
-  span.onkeydown = (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); span.blur(); }
-    if (e.key === 'Escape') { span.textContent = peca.nome; span.blur(); }
-    e.stopPropagation();
-  };
-  span.onblur = () => {
-    span.removeAttribute('contenteditable');
-    const nome = span.textContent.trim();
-    if (nome && nome !== peca.nome) { ed.antesDeMudar(); peca.nome = nome; }
-    ed.atualizar();
-  };
-}
-
-function apagarPeca(id) {
-  if (pecaUsada(ed.projeto, id)) return;
-  ed.antesDeMudar();
-  delete ed.projeto.pecas[id];
-  ed.atualizar();
-}
-
 // Põe a peça numa camada nova, no quadro atual, com a origem dela no ponto
 // (do palco) ou no meio do palco. Não deixa pôr uma peça dentro dela mesma.
 function porNoPalco(id, ponto) {
@@ -421,10 +374,37 @@ function porNoPalco(id, ponto) {
 
 // ---- Quadros e camadas ----
 function mudarCamadas(muda) { const cs = ed.alvo().camadas; ed.antesDeMudar(); muda(cs[ed.camada], cs); ed.atualizar(); }
+const ehChave = (c, q) => Object.hasOwn(c.chaves, q);
+
+// F6 e F7. Num quadro que já é chave, como no Animate, a chave nova vai para
+// o quadro seguinte (nada é sobrescrito). No fim de uma peça ela cresce um
+// quadro; no fim da cena, só avisa.
+function novaChaveAqui(vazia) {
+  const alvo = ed.alvo(), c = alvo.camadas[ed.camada];
+  let q = ed.q;
+  if (ehChave(c, q)) {
+    q++;
+    if (ehChave(c, q)) return mostrarAviso('Este quadro e o seguinte já são quadros-chave.');
+    if (q >= alvo.quadros && !ed.pilha.length) return mostrarAviso('Este já é o último quadro. Para continuar, aumente "Quadros" em Projeto.');
+  }
+  ferramentas.caneta.terminar(ed);
+  ed.antesDeMudar();
+  if (q >= alvo.quadros) { alvo.quadros = q + 1; mostrarAviso(`A peça agora tem ${q + 1} quadros.`); }
+  ed.q = q; ed.sel = -1;
+  if (vazia) c.chaves[q] = novaChave(); else chaveEditavel(ed);
+  ed.atualizar();
+}
+
 const comandos = {
-  chave: () => mudarCamadas(() => chaveEditavel(ed)),
-  chaveVazia: () => mudarCamadas((c) => { c.chaves[ed.q] = novaChave(); }),
-  apagarChave: () => mudarCamadas((c) => { delete c.chaves[ed.q]; }),
+  chave: () => novaChaveAqui(false),
+  chaveVazia: () => novaChaveAqui(true),
+  // Shift+F6. A única chave de uma camada fica (apagá-la sumiria com tudo).
+  apagarChave: () => {
+    const c = ed.alvo().camadas[ed.camada];
+    if (!ehChave(c, ed.q)) return mostrarAviso('Este quadro não é um quadro-chave.');
+    if (Object.keys(c.chaves).length === 1) return mostrarAviso('Esta é a única chave da camada: apagá-la sumiria com o desenho todo. Para tirar a camada, use "− Camada".');
+    mudarCamadas(() => { delete c.chaves[ed.q]; });
+  },
   maisCamada: () => mudarCamadas((_, cs) => { cs.splice(ed.camada, 0, novaCamada('Camada ' + (cs.length + 1))); }),
   menosCamada: () => { if (ed.alvo().camadas.length > 1) mudarCamadas((_, cs) => { cs.splice(ed.camada, 1); }); },
   subirCamada: () => trocarCamada(-1),
@@ -437,7 +417,18 @@ const comandos = {
     const { id } = transformarEmPeca(ed.projeto, camada, ed.q);
     ed.sel = -1;
     ed.atualizar();
-    mostrarAviso(`O desenho virou a peça "${ed.projeto.pecas[id].nome}". Dê dois cliques nela (com Selecionar) para editar por dentro.`);
+    mostrarAviso(`O desenho todo desta camada (nesta chave) virou a peça "${ed.projeto.pecas[id].nome}". Para editar por dentro, dê dois cliques nela com a seta (Selecionar).`);
+  },
+  // Ctrl+Shift+B: a peça vira desenho solto, igual ao que aparece agora.
+  soltar: () => {
+    if (!estadoAtual(ed).peca) return mostrarAviso('Esta camada não mostra uma peça neste quadro.');
+    ferramentas.caneta.terminar(ed);
+    ed.antesDeMudar();
+    chaveEditavel(ed);
+    const { opacidade } = soltarPeca(ed.projeto, ed.alvo().camadas[ed.camada], ed.q);
+    ed.sel = -1;
+    ed.atualizar();
+    mostrarAviso('A peça virou desenho solto nesta chave' + (opacidade ? '; a transparência das camadas de dentro dela se perdeu.' : '.'));
   },
 };
 function trocarCamada(d) {
@@ -453,7 +444,8 @@ $('#mais-camada').onclick = comandos.maisCamada;
 $('#menos-camada').onclick = comandos.menosCamada;
 $('#subir-camada').onclick = comandos.subirCamada;
 $('#descer-camada').onclick = comandos.descerCamada;
-$('#transformar').onclick = comandos.transformar;
+$('#transformar').onclick = $('#transformar-f').onclick = comandos.transformar;
+$('#soltar-peca').onclick = comandos.soltar;
 $('#cebola').onchange = desenhar;
 
 // ---- Tocar ----
@@ -554,10 +546,13 @@ $('#folha-exportar').onclick = (e) => {
 const ATALHOS = { v: 'selecionar', m: 'mover', p: 'caneta', b: 'pincel', r: 'retangulo', o: 'elipse', k: 'balde', e: 'borracha' };
 document.addEventListener('keydown', (e) => {
   // Não rouba teclas de campos de texto/número (cor e checkbox não contam).
-  if (e.target.closest('input[type=number], input[type=text], select, [contenteditable], dialog')) return;
+  // Esc num campo do painel solta o campo e segue (sai da peça, termina a caneta).
+  const campo = e.target.closest('input[type=number], input[type=text], select, [contenteditable], dialog');
+  if (campo) { if (e.key !== 'Escape' || !campo.matches('input, select')) return; campo.blur(); }
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return e.shiftKey ? refazer() : desfazer(); }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); return refazer(); }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && k === 'b') { e.preventDefault(); return comandos.soltar(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (ATALHOS[k]) return escolherFerramenta(ATALHOS[k]);
   if (e.key === 'F6') { e.preventDefault(); return e.shiftKey ? comandos.apagarChave() : comandos.chave(); }
@@ -568,7 +563,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !ferramentas.caneta.pendente() && ed.pilha.length) return sairPara(ed.pilha.length - 1);
   if (e.key === 'Enter' || e.key === 'Escape') { ferramentas.caneta.terminar(ed); return ed.atualizar(); }
   if (e.key === ',' || e.key === 'ArrowLeft') return ed.irPara(ed.q - 1, ed.camada);
-  if (e.key === '.' || e.key === 'ArrowRight') return ed.irPara(ed.q + 1, ed.camada);
+  if (e.key === '.' || e.key === 'ArrowRight') {
+    if (ed.pilha.length && ed.q === ed.alvo().quadros - 1) return mostrarAviso('Último quadro da peça. Para ela ficar mais longa, clique numa célula apagada da linha do tempo ou aperte F6.');
+    return ed.irPara(ed.q + 1, ed.camada);
+  }
   if ((e.key === 'Delete' || e.key === 'Backspace') && ed.sel >= 0) {
     ed.antesDeMudar();
     const chave = chaveEditavel(ed);
