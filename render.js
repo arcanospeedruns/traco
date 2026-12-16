@@ -1,6 +1,6 @@
 // Desenho e interpolação. Não mexe na tela do editor: recebe um contexto de
 // Canvas 2D e desenha. O mesmo arquivo vai dentro do HTML exportado.
-import { chaveAntes, chaveDepois } from './projeto.js';
+import { chaveAntes, chaveDepois, tempoPeca, pecaDe } from './projeto.js';
 import { IDENTIDADE, transladar, girar, escalar } from './matriz.js';
 import { formasIguais } from './reamostrar.js';
 
@@ -82,20 +82,37 @@ export function centro(formas) {
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
 }
 
-// O que a camada mostra no quadro q: formas, transformação e pivô.
-export function estadoCamada(camada, q) {
+// Uma peça dentro de outra só é desenhada até esta profundidade. Abrir o
+// projeto já tira ciclos (carregar.js); isto é só uma segurança.
+export const PROFUNDIDADE_MAXIMA = 8;
+
+// O que a chave ch mostra d quadros depois de começar: formas e pivô, ou a
+// peça (id e quadro de dentro dela). O pivô da peça é a origem dela, fixa,
+// para a rotação não tremer quando o desenho de dentro muda.
+function conteudoChave(ch, d, pecas) {
+  if (!ch.peca) return { formas: ch.formas, pivo: centro(ch.formas) };
+  const p = pecaDe(pecas, ch.peca.id);
+  return { formas: [], pivo: p?.origem ?? { x: 0, y: 0 }, peca: { id: ch.peca.id, q: tempoPeca(ch.peca, d, p?.quadros ?? 1) } };
+}
+
+// O que a camada mostra no quadro q: formas (ou peça), transformação e pivô.
+// pecas: projeto.pecas, para as chaves que mostram uma peça.
+export function estadoCamada(camada, q, pecas) {
   const i = chaveAntes(camada, q);
   if (i < 0) return null;
-  const a = camada.chaves[i], j = chaveDepois(camada, q);
+  const a = camada.chaves[i], j = chaveDepois(camada, q), ca = conteudoChave(a, q - i, pecas);
   // No próprio quadro-chave mostra a chave como ela é (é ela que se edita).
-  if (!a.interpolar || j < 0 || q === i) return { formas: a.formas, transf: a.transf, pivo: centro(a.formas) };
+  if (!a.interpolar || j < 0 || q === i) return { ...ca, transf: a.transf };
   const b = camada.chaves[j];
   const t = (SUAVIZACOES[a.suavizar] ?? SUAVIZACOES.linear)((q - i) / (j - i));
   const transf = { ...a.transf };
   for (const k in transf) transf[k] = mistura(a.transf[k], b.transf[k], t);
+  // Com peça de um dos lados só a transformação anda; o conteúdo é o de A
+  // (o tempo de dentro da peça continua correndo).
+  if (a.peca || b.peca) return { ...ca, transf };
   const formas = misturarFormas(a.formas, b.formas, t);
-  const ca = centro(a.formas), cb = centro(b.formas);
-  return { formas, transf, pivo: { x: mistura(ca.x, cb.x, t), y: mistura(ca.y, cb.y, t) } };
+  const cb = centro(b.formas);
+  return { formas, transf, pivo: { x: mistura(ca.pivo.x, cb.x, t), y: mistura(ca.pivo.y, cb.y, t) } };
 }
 
 // Matriz da camada ([a,b,c,d,e,f], ver matriz.js): move para (x, y) e
@@ -105,23 +122,33 @@ export function matriz(e) {
   return transladar(escalar(girar(transladar(IDENTIDADE, x + e.pivo.x, y + e.pivo.y), rot), s), -e.pivo.x, -e.pivo.y);
 }
 
-export function desenharCamada(ctx, camada, q, alfa = 1) {
-  const e = estadoCamada(camada, q);
+// pecas: projeto.pecas (pode faltar se o projeto não tem peças).
+// prof: quantas peças já estão abertas por fora desta camada.
+export function desenharCamada(ctx, camada, q, pecas, alfa = 1, prof = 0) {
+  const e = estadoCamada(camada, q, pecas);
   if (!e || !camada.visivel) return;
   ctx.save();
   ctx.transform(...matriz(e));
-  ctx.globalAlpha = alfa * Math.max(0, Math.min(1, e.transf.alfa));
-  e.formas.forEach((f) => desenharForma(ctx, f));
+  const a = alfa * Math.max(0, Math.min(1, e.transf.alfa));
+  if (e.peca) {
+    const p = pecaDe(pecas, e.peca.id);
+    if (p && prof < PROFUNDIDADE_MAXIMA) desenharCamadas(ctx, p, e.peca.q, pecas, a, prof + 1);
+  } else {
+    ctx.globalAlpha = a;
+    e.formas.forEach((f) => desenharForma(ctx, f));
+  }
   ctx.restore();
 }
 
 // Desenha as camadas de trás para a frente (a camada 0 fica por cima).
-export function desenharCamadas(ctx, projeto, q, alfa = 1) {
-  for (let i = projeto.camadas.length - 1; i >= 0; i--) desenharCamada(ctx, projeto.camadas[i], q, alfa);
+// alvo é o projeto ou uma peça (os dois têm camadas); pecas é sempre a do
+// projeto.
+export function desenharCamadas(ctx, alvo, q, pecas, alfa = 1, prof = 0) {
+  for (let i = alvo.camadas.length - 1; i >= 0; i--) desenharCamada(ctx, alvo.camadas[i], q, pecas, alfa, prof);
 }
 
 export function desenharQuadro(ctx, projeto, q) {
   ctx.fillStyle = projeto.fundo;
   ctx.fillRect(0, 0, projeto.largura, projeto.altura);
-  desenharCamadas(ctx, projeto, q);
+  desenharCamadas(ctx, projeto, q, projeto.pecas);
 }

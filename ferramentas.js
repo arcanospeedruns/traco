@@ -1,34 +1,50 @@
 // Ferramentas da tela. Cada uma responde a baixo/arrastar/cima (mouse ou
 // caneta) e pode desenhar uma prévia. Os pontos chegam em coordenadas do
 // palco e são convertidos para as da camada, que pode estar movida ou girada.
+// Dentro de uma peça, "camada" é uma camada da peça (ed.alvo()) e a matriz
+// leva junto a da instância por fora (ed.contexto()).
 import { copiar, chaveAntes } from './projeto.js';
 import { estadoCamada, matriz, caminho } from './render.js';
-import { inverter, aplicar } from './matriz.js';
+import { inverter, aplicar, multiplicar } from './matriz.js';
 import { ponto, retangulo, elipse } from './formas.js';
+import { caixaInstancia } from './pecas.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const camadaAtual = (ed) => ed.projeto.camadas[ed.camada];
-const estadoAtual = (ed) => estadoCamada(camadaAtual(ed), ed.q) ?? { formas: [], transf: { x: 0, y: 0, rot: 0, escala: 1, alfa: 1 }, pivo: { x: 0, y: 0 } };
-export const matrizAtual = (ed) => matriz(estadoAtual(ed));
-const local = (ed, p) => aplicar(inverter(matrizAtual(ed)), p);
+// n: número da camada (padrão: a atual).
+const camadaAtual = (ed, n = ed.camada) => ed.alvo().camadas[n];
+export const estadoAtual = (ed, n) => estadoCamada(camadaAtual(ed, n), ed.q, ed.projeto.pecas) ?? { formas: [], transf: { x: 0, y: 0, rot: 0, escala: 1, alfa: 1 }, pivo: { x: 0, y: 0 } };
+export const matrizAtual = (ed, n) => multiplicar(ed.contexto(), matriz(estadoAtual(ed, n)));
+const local = (ed, p, n) => aplicar(inverter(matrizAtual(ed, n)), p);
+// Ponto nas coordenadas do nível em edição (cena ou peça), antes da camada.
+export const noNivel = (ed, p) => aplicar(inverter(ed.contexto()), p);
 
 // Garante um quadro-chave no quadro atual. Se não houver, cria um com o que
-// a camada mostra agora (como a tecla F6 do editor).
+// a camada mostra agora (como a tecla F6 do editor). Uma peça continua do
+// quadro de dentro em que estava (a não ser parada), para não pular.
 export function chaveEditavel(ed) {
   const c = camadaAtual(ed);
   if (!c.chaves[ed.q]) {
     const e = estadoAtual(ed), antes = c.chaves[chaveAntes(c, ed.q)];
     c.chaves[ed.q] = { formas: copiar(e.formas), transf: { ...e.transf }, interpolar: antes?.interpolar ?? false, suavizar: antes?.suavizar ?? 'linear' };
+    if (antes?.peca && e.peca) c.chaves[ed.q].peca = { ...antes.peca, inicio: antes.peca.modo === 'parada' ? antes.peca.inicio : e.peca.q };
   }
   return c.chaves[ed.q];
 }
 
-// Índice da forma sob o ponto p (a de cima primeiro), ou -1.
-export function acharForma(ed, p) {
-  const { ctx } = ed, formas = estadoAtual(ed).formas;
+// A peça que a camada n mostra está sob o ponto p (do palco)? Usa a caixa
+// do desenho da peça, com uma folga.
+export function naInstancia(ed, p, n = ed.camada) {
+  const cx = caixaInstancia(estadoAtual(ed, n), ed.projeto.pecas), l = local(ed, p, n), folga = 4;
+  return !!cx && l.x >= cx.x0 - folga && l.x <= cx.x1 + folga && l.y >= cx.y0 - folga && l.y <= cx.y1 + folga;
+}
+
+// Índice da forma da camada n (padrão: a atual) sob o ponto p (a de cima
+// primeiro), ou -1.
+export function acharForma(ed, p, n) {
+  const { ctx } = ed, formas = estadoAtual(ed, n).formas;
   ctx.save();
-  ctx.setTransform(...matrizAtual(ed));
+  ctx.setTransform(...matrizAtual(ed, n));
   let achou = -1;
   for (let i = formas.length - 1; i >= 0 && achou < 0; i--) {
     caminho(ctx, formas[i]);
@@ -39,7 +55,16 @@ export function acharForma(ed, p) {
   return achou;
 }
 
+// Camada que mostra uma peça não recebe desenho: avisa logo ao apertar o
+// mouse (antes de a pessoa traçar à toa) e devolve true.
+function naPeca(ed) {
+  if (!estadoAtual(ed).peca) return false;
+  ed.avisar?.('Esta camada mostra uma peça. Dê dois cliques nela com a seta (Selecionar) para desenhar dentro, ou desenhe em outra camada.');
+  return true;
+}
+
 function adicionar(ed, forma) {
+  if (naPeca(ed)) return;
   ed.antesDeMudar();
   const chave = chaveEditavel(ed);
   chave.formas.push(forma);
@@ -57,8 +82,8 @@ const ptsElipse = (a, b) => elipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.
 function arrastarForma(gerar) {
   let a = null, b = null;
   return {
-    baixo(ed, p) { a = b = local(ed, p); },
-    arrastar(ed, p) { b = local(ed, p); },
+    baixo(ed, p) { a = b = naPeca(ed) ? null : local(ed, p); },
+    arrastar(ed, p) { if (a) b = local(ed, p); },
     cima(ed) { if (a && dist(a, b) > 3) adicionar(ed, novaForma(ed, gerar(a, b), true)); a = null; },
     previa(ctx, ed) { if (a) { caminho(ctx, { pts: gerar(a, b), fechado: true }); ctx.stroke(); } },
   };
@@ -68,18 +93,34 @@ export const ferramentas = {
   // Seleciona e arrasta uma forma. Na forma já selecionada, arrastar um dos
   // quadradinhos move só aquele ponto (é assim que se prepara uma
   // interpolação de forma). Delete apaga a selecionada (main.js).
+  // Uma peça se seleciona inteira (ed.sel = 0) e arrastar muda x/y da chave,
+  // como a ferramenta Mover. Clicar numa peça de outra camada passa para
+  // aquela camada.
   selecionar: (() => {
-    let ultimo = null, mudou = false, no = -1;
+    let ultimo = null, inicio = null, no = -1, peca = false;
     return {
       baixo(ed, p) {
-        const l = local(ed, p), atual = estadoAtual(ed).formas[ed.sel];
-        no = atual ? atual.pts.findIndex((q) => dist(q, l) < 6) : -1;
-        if (no < 0) ed.sel = acharForma(ed, p);
-        ultimo = ed.sel >= 0 ? l : null; mudou = false;
+        inicio = p; ultimo = null; no = -1;
+        peca = !!estadoAtual(ed).peca;
+        if (!peca) {
+          const l = local(ed, p), atual = estadoAtual(ed).formas[ed.sel];
+          no = atual ? atual.pts.findIndex((q) => dist(q, l) < 6) : -1;
+          if (no < 0) ed.sel = acharForma(ed, p);
+          if (ed.sel >= 0) { ultimo = l; return; }
+        } else if (naInstancia(ed, p)) { ed.sel = 0; ultimo = noNivel(ed, p); return; }
+        const n = ed.alvo().camadas.findIndex((c, i) => c.visivel && naInstancia(ed, p, i));
+        if (n >= 0) { ed.camada = n; ed.sel = 0; peca = true; ultimo = noNivel(ed, p); } else ed.sel = -1;
       },
       arrastar(ed, p) {
         if (!ultimo) return;
-        if (!mudou) { ed.antesDeMudar(); mudou = true; }
+        // Só muda (e só cria quadro-chave) quando o mouse anda de verdade:
+        // dois cliques parados não mexem em nada.
+        if (inicio) { if (dist(p, inicio) < 2) return; inicio = null; ed.antesDeMudar(); }
+        if (peca) {
+          const agora = noNivel(ed, p), t = chaveEditavel(ed).transf;
+          t.x += agora.x - ultimo.x; t.y += agora.y - ultimo.y; ultimo = agora;
+          return;
+        }
         const agora = local(ed, p), dx = agora.x - ultimo.x, dy = agora.y - ultimo.y;
         const pts = chaveEditavel(ed).formas[ed.sel].pts;
         (no >= 0 ? [pts[no]] : pts).forEach((q) => { q.x += dx; q.y += dy; });
@@ -90,11 +131,17 @@ export const ferramentas = {
   })(),
 
   // Move a camada inteira: muda x/y do quadro-chave. É o que se interpola.
+  // A chave só é criada no primeiro movimento de verdade.
   mover: (() => {
-    let inicio = null, x0 = 0, y0 = 0;
+    let inicio = null, palco = null, x0 = 0, y0 = 0;
     return {
-      baixo(ed, p) { ed.antesDeMudar(); const t = chaveEditavel(ed).transf; inicio = p; x0 = t.x; y0 = t.y; },
-      arrastar(ed, p) { if (!inicio) return; const t = chaveEditavel(ed).transf; t.x = x0 + p.x - inicio.x; t.y = y0 + p.y - inicio.y; },
+      baixo(ed, p) { const t = estadoAtual(ed).transf; inicio = noNivel(ed, p); palco = p; x0 = t.x; y0 = t.y; },
+      arrastar(ed, p) {
+        if (!inicio) return;
+        if (palco) { if (dist(p, palco) < 2) return; palco = null; ed.antesDeMudar(); }
+        const t = chaveEditavel(ed).transf, l = noNivel(ed, p);
+        t.x = x0 + l.x - inicio.x; t.y = y0 + l.y - inicio.y;
+      },
       cima() { inicio = null; },
     };
   })(),
@@ -106,6 +153,7 @@ export const ferramentas = {
     const terminar = (ed, fechado) => { if (pts.length >= 2) adicionar(ed, novaForma(ed, pts, fechado)); pts = []; };
     return {
       baixo(ed, p) {
+        if (!pts.length && naPeca(ed)) return;
         const l = local(ed, p);
         if (pts.length > 2 && dist(l, pts[0]) < 8) return terminar(ed, true);
         pts.push(ponto(l.x, l.y)); puxando = true;
@@ -113,6 +161,7 @@ export const ferramentas = {
       arrastar(ed, p) { if (!puxando) return; const l = local(ed, p), u = pts.at(-1); u.hx = (l.x - u.x) / 3; u.hy = (l.y - u.y) / 3; },
       cima() { puxando = false; },
       terminar(ed) { terminar(ed, false); },
+      pendente: () => pts.length > 0,
       previa(ctx) {
         if (!pts.length) return;
         caminho(ctx, { pts, fechado: false }); ctx.stroke();
@@ -125,7 +174,7 @@ export const ferramentas = {
   pincel: (() => {
     let pts = null;
     return {
-      baixo(ed, p) { pts = [local(ed, p)]; },
+      baixo(ed, p) { pts = naPeca(ed) ? null : [local(ed, p)]; },
       arrastar(ed, p) { const l = local(ed, p); if (pts && dist(l, pts.at(-1)) >= 4) pts.push(l); },
       cima(ed) {
         if (!pts) return;
@@ -147,6 +196,7 @@ export const ferramentas = {
   // Balde: pinta o preenchimento da forma clicada.
   balde: {
     baixo(ed, p) {
+      if (naPeca(ed)) return;
       const i = acharForma(ed, p);
       if (i < 0) return;
       ed.antesDeMudar();
@@ -158,6 +208,7 @@ export const ferramentas = {
   // Borracha: apaga a forma clicada.
   borracha: {
     baixo(ed, p) {
+      if (naPeca(ed)) return;
       const i = acharForma(ed, p);
       if (i < 0) return;
       ed.antesDeMudar();

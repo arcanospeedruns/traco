@@ -2,8 +2,9 @@
 // editor e linha de comando). Mesmas regras de render.js. Números
 // arredondados (2 casas; 4 nas partes de giro/escala da matriz), então a
 // mesma entrada sempre dá o mesmo texto.
-import { estadoCamada, matriz, segmentos } from './render.js';
+import { estadoCamada, matriz, segmentos, PROFUNDIDADE_MAXIMA } from './render.js';
 import { montarFolha } from './folha.js';
+import { pecaDe } from './projeto.js';
 
 const arred = (v, casas = 2) => { const r = Math.round(v * 10 ** casas) / 10 ** casas; return Object.is(r, -0) ? 0 : r; };
 
@@ -16,20 +17,33 @@ function formaSVG(f) {
   return s + '/>';
 }
 
-// Conteúdo de um quadro (sem a tag <svg>). As camadas vão de trás para a
-// frente: a camada 0 fica por último, por cima. A opacidade vale para cada
-// forma separada, como o globalAlpha do canvas.
+// Grupos <g> das camadas no quadro q, de trás para a frente: a camada 0 fica
+// por último, por cima. A opacidade vale para cada forma separada, como o
+// globalAlpha do canvas; numa peça ela se multiplica pela de fora e vai no
+// grupo de dentro (fill-opacity não se multiplica sozinho no SVG). Uma peça
+// vira um <g> com a matriz da instância e as camadas dela dentro.
+function camadasSVG(alvo, q, pecas, alfaFora = 1, prof = 0) {
+  const partes = [];
+  for (let i = alvo.camadas.length - 1; i >= 0; i--) {
+    const camada = alvo.camadas[i], e = camada.visivel ? estadoCamada(camada, q, pecas) : null;
+    const alfa = e ? alfaFora * Math.max(0, Math.min(1, e.transf.alfa)) : 0;
+    if (!e || alfa === 0) continue;
+    const m = matriz(e).map((v, k) => arred(v, k < 4 ? 4 : 2)).join(' ');
+    if (e.peca) {
+      const p = pecaDe(pecas, e.peca.id), dentro = p && prof < PROFUNDIDADE_MAXIMA ? camadasSVG(p, e.peca.q, pecas, alfa, prof + 1) : [];
+      if (dentro.length) partes.push(`<g transform="matrix(${m})">${dentro.join('')}</g>`);
+    } else if (e.formas.length) {
+      const opac = alfa < 1 ? ` fill-opacity="${arred(alfa)}" stroke-opacity="${arred(alfa)}"` : '';
+      partes.push(`<g transform="matrix(${m})"${opac}>${e.formas.map(formaSVG).join('')}</g>`);
+    }
+  }
+  return partes;
+}
+
+// Conteúdo de um quadro (sem a tag <svg>).
 export function conteudoQuadro(projeto, q, { fundo = true } = {}) {
   const partes = fundo ? [`<rect width="${projeto.largura}" height="${projeto.altura}" fill="${projeto.fundo}"/>`] : [];
-  for (let i = projeto.camadas.length - 1; i >= 0; i--) {
-    const camada = projeto.camadas[i], e = camada.visivel ? estadoCamada(camada, q) : null;
-    const alfa = e ? Math.max(0, Math.min(1, e.transf.alfa)) : 0;
-    if (!e || !e.formas.length || alfa === 0) continue;
-    const m = matriz(e).map((v, k) => arred(v, k < 4 ? 4 : 2)).join(' ');
-    const opac = alfa < 1 ? ` fill-opacity="${arred(alfa)}" stroke-opacity="${arred(alfa)}"` : '';
-    partes.push(`<g transform="matrix(${m})"${opac}>${e.formas.map(formaSVG).join('')}</g>`);
-  }
-  return partes.join('\n');
+  return [...partes, ...camadasSVG(projeto, q, projeto.pecas)].join('\n');
 }
 
 const abrirSVG = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;

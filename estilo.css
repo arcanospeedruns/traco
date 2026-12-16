@@ -35,7 +35,7 @@ header { display: flex; align-items: center; gap: 18px; padding: 8px 14px; backg
 .ferramentas .mini { font-size: 11px; color: var(--apagado); }
 .mini { display: flex; align-items: center; gap: 4px; }
 
-.palco-area { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 18px; background: repeating-conic-gradient(#1c1b22 0 25%, #19181e 0 50%) 0 0 / 24px 24px; }
+.palco-area { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 18px; background: repeating-conic-gradient(#1c1b22 0 25%, #19181e 0 50%) 0 0 / 24px 24px; }
 #palco { max-width: 100%; max-height: 100%; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); touch-action: none; }
 
 .propriedades { width: 220px; overflow: auto; padding: 4px 14px 14px; background: var(--painel); border-left: 1px solid var(--borda); }
@@ -45,6 +45,22 @@ header { display: flex; align-items: center; gap: 18px; padding: 8px 14px; backg
 .propriedades select { width: 100%; margin-top: 4px; }
 .propriedades label:has(select) { flex-direction: column; align-items: stretch; }
 .propriedades .linha-check { justify-content: flex-start; }
+
+/* Trilha (peça aberta) e lista de peças */
+#trilha { position: absolute; top: 8px; left: 12px; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--painel); border: 1px solid var(--borda); border-radius: 8px; }
+#trilha[hidden], #campos-peca[hidden], #secao-peca[hidden] { display: none; }
+#trilha button { padding: 2px 8px; }
+#trilha strong { color: var(--destaque); }
+#trilha .rotulo { margin-left: 8px; }
+#campos-peca p { margin: 10px 0 4px; }
+#campos-peca button, #transformar { width: 100%; margin-top: 6px; }
+.propriedades input[type="text"] { width: 120px; }
+#lista-pecas { list-style: none; margin: 0; padding: 0; }
+#lista-pecas li { display: grid; grid-template-columns: 40px 1fr; gap: 2px 8px; align-items: center; padding: 4px 0; cursor: grab; }
+#lista-pecas span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; outline: none; }
+#lista-pecas div { grid-column: 2; display: flex; gap: 4px; }
+#lista-pecas button { padding: 1px 6px; font-size: 11px; }
+.miniatura { grid-row: span 2; background: #fff; border-radius: 4px; }
 
 /* Linha do tempo */
 .tempo { height: 210px; display: flex; flex-direction: column; background: var(--painel); border-top: 1px solid var(--borda); }
@@ -66,6 +82,8 @@ header { display: flex; align-items: center; gap: 18px; padding: 8px 14px; backg
 .celula:nth-child(5n) { border-right-color: #3b3746; }
 .celula.ocupado { background: #3a3745; }
 .celula.interp { background: rgba(57, 197, 187, 0.35); }
+.celula.peca { background: rgba(242, 177, 52, 0.4); }
+.celula.peca.interp { background: rgba(242, 177, 52, 0.7); }
 .celula.chave::after, .celula.chave-vazia::after { content: ""; position: absolute; left: 3px; bottom: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--texto); }
 .celula.chave-vazia::after { background: none; border: 1.5px solid var(--texto); width: 4px; height: 4px; }
 .agulha { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--quente); pointer-events: none; z-index: 3; }
@@ -88,3 +106,6 @@ button.principal { background: var(--destaque); color: #10302d; border-color: va
 #aviso details { flex-basis: 100%; order: 3; color: var(--apagado); }
 #aviso ul { margin: 6px 0 0; padding-left: 18px; max-height: 160px; overflow: auto; user-select: text; }
 #aviso-fechar { border: 0; background: none; padding: 0 4px; }
+/* Linha do tempo de uma peça: quadros depois do fim, apagados */
+.celula.alem { opacity: 0.35; background: repeating-linear-gradient(135deg, transparent 0 3px, #2a2733 3px 5px); }
+.regua .celula.alem { background: none; }
