@@ -38,13 +38,17 @@ function tamanho(a, b) {
   return (d(a, b) + d(a, p1) + d(p1, p2) + d(p2, b)) / 2;
 }
 
-// Divide sempre o segmento mais longo até a forma ter "alvo" pontos.
+// Divide sempre o segmento mais longo até a forma ter "alvo" pontos. Os
+// tamanhos ficam numa lista: a cada divisão só os dois pedaços novos são medidos.
 export function reamostrar(pts, fechado, alvo) {
+  const proximo = (i) => pts[i + 1] ?? pts[0];
+  const tam = pts.slice(0, fechado ? pts.length : pts.length - 1).map((p, i) => tamanho(p, proximo(i)));
+  if (!tam.length) tam.push(0); // forma aberta de um ponto só
   while (pts.length < alvo) {
-    const segs = fechado ? pts.length : pts.length - 1;
     let maior = 0;
-    for (let i = 1; i < segs; i++) if (tamanho(pts[i], pts[i + 1] ?? pts[0]) > tamanho(pts[maior], pts[maior + 1] ?? pts[0]) + 1e-9) maior = i;
+    for (let i = 1; i < tam.length; i++) if (tam[i] > tam[maior] + 1e-9) maior = i;
     pts = dividirSegmento(pts, maior);
+    tam.splice(maior, 1, tamanho(pts[maior], pts[maior + 1]), tamanho(pts[maior + 1], proximo(maior + 1)));
   }
   return pts;
 }
@@ -58,21 +62,20 @@ function inverterSentido(pts) {
 }
 
 // Reordena os pontos de b (mesmo número que a) para ficarem perto dos de a,
-// descontando o centro de cada uma. Fechada: testa todo ponto inicial nos
-// dois sentidos. Aberta: só os dois sentidos.
+// descontando o centro de cada uma. Nos dois sentidos, o ponto inicial é o de
+// b mais perto do primeiro de a (forma aberta: sempre a ponta). Fica o sentido
+// de menor distância total.
 export function alinhar(a, b, fechado) {
   const centroDe = (pts) => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
   const ca = centroDe(a), cb = centroDe(b), n = a.length;
+  const d2 = (p, q) => (p.x - ca.x - q.x + cb.x) ** 2 + (p.y - ca.y - q.y + cb.y) ** 2;
   let melhor = b, menor = Infinity;
   for (const lista of [b, inverterSentido(b)]) {
-    for (let k = 0; k < (fechado ? n : 1); k++) {
-      let custo = 0;
-      for (let i = 0; i < n; i++) {
-        const p = lista[(i + k) % n];
-        custo += (a[i].x - ca.x - p.x + cb.x) ** 2 + (a[i].y - ca.y - p.y + cb.y) ** 2;
-      }
-      if (custo < menor - 1e-9) { menor = custo; melhor = [...lista.slice(k), ...lista.slice(0, k)]; }
-    }
+    let k = 0;
+    if (fechado) for (let i = 1; i < n; i++) if (d2(a[0], lista[i]) < d2(a[0], lista[k])) k = i;
+    const girada = [...lista.slice(k), ...lista.slice(0, k)];
+    const custo = girada.reduce((s, p, i) => s + d2(a[i], p), 0);
+    if (custo < menor - 1e-9) { menor = custo; melhor = girada; }
   }
   return melhor;
 }
@@ -83,4 +86,23 @@ export function igualarFormas(a, b) {
   const n = Math.max(a.pts.length, b.pts.length);
   const pa = reamostrar(a.pts, a.fechado, n), pb = reamostrar(b.pts, b.fechado, n);
   return [{ ...a, pts: pa }, { ...b, pts: alinhar(pa, pb, a.fechado && b.fechado) }];
+}
+
+// igualarFormas com cache: o resultado fica guardado pelo par de formas. O
+// editor muda pontos no lugar (arrastar), então cada resultado guarda uma
+// assinatura dos números das duas formas e é refeito quando ela muda.
+const cacheIguais = new WeakMap();
+function assinatura(f) {
+  let s = f.pts.length + (f.fechado ? 0.5 : 0);
+  f.pts.forEach((p, i) => { s += (i + 1) * (p.x + 3 * p.y + 5 * p.hx + 7 * p.hy + 11 * (p.ex ?? 0) + 13 * (p.ey ?? 0)); });
+  return s;
+}
+export function formasIguais(a, b) {
+  if (a.pts.length === b.pts.length) return [a, b];
+  if (!cacheIguais.has(a)) cacheIguais.set(a, new WeakMap());
+  const porB = cacheIguais.get(a), sa = assinatura(a), sb = assinatura(b), guardado = porB.get(b);
+  if (guardado && guardado.sa === sa && guardado.sb === sb) return guardado.par;
+  const par = igualarFormas(a, b);
+  porB.set(b, { sa, sb, par });
+  return par;
 }

@@ -1,7 +1,7 @@
 // Testes da interpolação de forma com números de pontos diferentes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dividirSegmento, igualarFormas, alinhar } from '../reamostrar.js';
+import { dividirSegmento, igualarFormas, alinhar, formasIguais } from '../reamostrar.js';
 import { segmentos, misturarFormas, estadoCamada } from '../render.js';
 import { retangulo, estrela, elipse } from '../formas.js';
 import { novaCamada, novaChave } from '../projeto.js';
@@ -68,19 +68,33 @@ test('mesmo número de pontos: ponto i vira ponto i, sem reordenar', () => {
   assert.equal(x, a); assert.equal(y, b);
 });
 
-test('formas sobrando encolhem e formas novas crescem a partir do centro', () => {
+test('números de formas diferentes: mostra as formas de A e só a transformação anda', () => {
   const c = novaCamada('c');
   const r = retangulo(0, 0, 10, 10), e = elipse(100, 100, 10);
   c.chaves[0] = { ...novaChave([r, e]), interpolar: true };
-  c.chaves[10] = novaChave([r]);
-  const meio = estadoCamada(c, 5).formas;
-  assert.equal(meio.length, 2);
-  assert.ok(Math.abs(Math.max(...meio[1].pts.map((p) => p.x)) - 105) < 1e-9, 'elipse com metade do raio');
-  assert.equal(meio[1].esp, 1);
-  // Ao contrário: no começo a forma nova é um ponto invisível.
-  c.chaves[0].formas = [r]; c.chaves[10].formas = [r, e];
-  const inicio = estadoCamada(c, 0).formas[1];
-  assert.ok(inicio.pts.every((p) => p.x === 100 && p.y === 100) && inicio.esp === 0);
+  c.chaves[10] = novaChave([estrela(0, 0, 10, 5)]);
+  c.chaves[10].transf.x = 100;
+  const meio = estadoCamada(c, 5);
+  assert.deepEqual(meio.formas, [r, e]);
+  assert.equal(meio.transf.x, 50);
+});
+
+test('no próprio quadro-chave a camada mostra a chave sem reamostrar', () => {
+  const c = novaCamada('c'), r = retangulo(0, 0, 10, 10);
+  c.chaves[0] = { ...novaChave([r]), interpolar: true };
+  c.chaves[10] = novaChave([estrela(0, 0, 10, 5)]);
+  assert.equal(estadoCamada(c, 0).formas[0], r);
+});
+
+test('cache da reamostragem: mesmo resultado e refeito quando um ponto muda', () => {
+  const a = retangulo(0, 0, 10, 10), b = estrela(5, 5, 10, 5);
+  const p1 = formasIguais(a, b);
+  assert.equal(formasIguais(a, b), p1, 'segunda vez vem do cache');
+  assert.deepEqual(p1, igualarFormas(a, b));
+  a.pts[0].x = -20; // o editor muda pontos no lugar
+  const p2 = formasIguais(a, b);
+  assert.notEqual(p2, p1);
+  assert.equal(p2[0].pts[0].x, -20);
 });
 
 test('alça de entrada (ex, ey) é aceita pelo validador e sai da reamostragem', () => {

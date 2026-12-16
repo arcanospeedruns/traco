@@ -2,7 +2,7 @@
 // Canvas 2D e desenha. O mesmo arquivo vai dentro do HTML exportado.
 import { chaveAntes, chaveDepois } from './projeto.js';
 import { IDENTIDADE, transladar, girar, escalar } from './matriz.js';
-import { igualarFormas } from './reamostrar.js';
+import { formasIguais } from './reamostrar.js';
 
 // Toda forma é um caminho de curvas de Bézier cúbicas. Cada ponto tem uma
 // alça (hx, hy): a curva sai do ponto na direção +alça e chega nele vindo de
@@ -64,20 +64,14 @@ function misturaForma(a, b, t) {
   return { ...a, pts, traco: misturaCor(a.traco, b.traco, t), preench: misturaCor(a.preench, b.preench, t), esp: mistura(a.esp, b.esp, t) };
 }
 
-// Forma encolhida até virar um ponto no próprio centro, sem traço.
-const recolhida = (f) => { const c = centro([f]); return { ...f, esp: 0, pts: f.pts.map(() => ({ x: c.x, y: c.y, hx: 0, hy: 0 })) }; };
-
-// Interpolação de forma: a forma i da chave A vira a forma i da chave B. Com
-// números de pontos diferentes, reamostrar.js iguala os dois lados. Forma que
-// só existe em A encolhe até sumir no próprio centro; forma que só existe em B
-// cresce a partir do próprio centro.
+// Interpolação de forma: só quando as duas chaves têm o mesmo número de
+// formas. A forma i de A vira a forma i de B; se os números de pontos forem
+// diferentes, reamostrar.js iguala os dois lados (resultado guardado em cache).
+// Com números de formas diferentes, a camada mostra as formas de A e só a
+// transformação anda.
 export function misturarFormas(A, B, t) {
-  const formas = [];
-  for (let i = 0; i < Math.max(A.length, B.length); i++) {
-    const [a, b] = igualarFormas(A[i] ?? recolhida(B[i]), B[i] ?? recolhida(A[i]));
-    formas.push(misturaForma(a, b, t));
-  }
-  return formas;
+  if (A.length !== B.length) return A;
+  return A.map((a, i) => misturaForma(...formasIguais(a, B[i]), t));
 }
 
 // Centro das formas: a camada gira e muda de escala em volta dele.
@@ -93,7 +87,8 @@ export function estadoCamada(camada, q) {
   const i = chaveAntes(camada, q);
   if (i < 0) return null;
   const a = camada.chaves[i], j = chaveDepois(camada, q);
-  if (!a.interpolar || j < 0) return { formas: a.formas, transf: a.transf, pivo: centro(a.formas) };
+  // No próprio quadro-chave mostra a chave como ela é (é ela que se edita).
+  if (!a.interpolar || j < 0 || q === i) return { formas: a.formas, transf: a.transf, pivo: centro(a.formas) };
   const b = camada.chaves[j];
   const t = (SUAVIZACOES[a.suavizar] ?? SUAVIZACOES.linear)((q - i) / (j - i));
   const transf = { ...a.transf };
