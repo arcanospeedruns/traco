@@ -28,7 +28,7 @@ export function caminho(ctx, f) {
 export function desenharForma(ctx, f) {
   caminho(ctx, f);
   if (f.preench) { ctx.fillStyle = f.preench; ctx.fill(); }
-  if (f.esp > 0) {
+  if (f.esp > 0 && f.traco) {
     ctx.strokeStyle = f.traco; ctx.lineWidth = f.esp;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.stroke();
