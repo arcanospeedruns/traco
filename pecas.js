@@ -2,7 +2,7 @@
 // peça a partir de um desenho, saber quem está dentro de quem (para não
 // deixar uma peça entrar nela mesma) e medir o tamanho do que aparece.
 // Não depende do navegador.
-import { novaChave, novaCamada, copiar, chaveAntes, pecaDe } from './projeto.js';
+import { novaChave, novaCamada, copiar, chaveAntes, chaveDepois, pecaDe } from './projeto.js';
 import { estadoCamada, matriz, centro } from './render.js';
 import { aplicar, multiplicar, IDENTIDADE } from './matriz.js';
 
@@ -49,12 +49,21 @@ export function novoIdPeca(pecas = {}) {
   return 'p' + n;
 }
 
+// A chave a passa por uma transformação de forma até b (o desenho muda no
+// caminho)? Com a mesma lista de formas dos dois lados só a posição anda.
+const mudaDeForma = (a, b) => !!(a?.interpolar && b && !a.peca && !b.peca && JSON.stringify(a.formas) !== JSON.stringify(b.formas));
+
 // Por que a chave em vigor no quadro q não pode virar peça (texto), ou null.
+// Uma chave numa transformação de forma é recusada: a peça só tem o desenho
+// desta chave, e o caminho até a vizinha deixaria de se transformar.
 export function motivoParaNaoTransformar(camada, q) {
-  const chave = camada?.chaves[chaveAntes(camada, q)];
+  const i = chaveAntes(camada, q), chave = camada?.chaves[i];
   if (!chave) return 'Esta camada não tem quadro-chave aqui.';
   if (chave.peca) return 'Esta chave já mostra uma peça.';
   if (!chave.formas.length) return 'Não há desenho nesta chave para virar peça.';
+  if (mudaDeForma(chave, camada.chaves[chaveDepois(camada, i)]) || mudaDeForma(camada.chaves[chaveAntes(camada, i - 1)], chave)) {
+    return 'Esta chave faz parte de uma transformação de forma (o desenho muda até a chave vizinha); virar peça mudaria a animação. Desligue "Interpolar" nesse trecho, ou desenhe numa camada só para a peça.';
+  }
   return null;
 }
 

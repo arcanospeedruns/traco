@@ -233,3 +233,27 @@ test('"só a peça aparece" não é avisado quando a peça foi tirada', () => {
   p.camadas[0].chaves[0].formas = [f];
   assert.ok(carregarProjeto(p).avisos.some((a) => /só a peça aparece/.test(a)));
 });
+
+test('F8 recusa chave numa transformação de forma (a animação mudaria)', () => {
+  const p = novoProjeto(), c = p.camadas[0];
+  p.quadros = 10;
+  c.chaves[0] = { ...novaChave([elipse(100, 100, 30, 30)]), interpolar: true };
+  c.chaves[9] = novaChave([retangulo(200, 100, 60, 60)]);
+  for (const q of [0, 4, 9]) assert.match(transformarEmPeca(p, c, q).erro, /^Esta chave faz parte de uma transformação de forma/);
+  assert.equal(p.pecas, undefined);
+  // Sem interpolar, cada chave vira peça sozinha sem mudar nada.
+  c.chaves[0].interpolar = false;
+  const antes = [0, 4, 9].map((q) => pontosNaTela(p, q));
+  assert.equal(transformarEmPeca(p, c, 9).id, 'p1');
+  assert.deepEqual([0, 4, 9].map((q) => pontosNaTela(p, q)), antes);
+  // Exemplo da bola: nenhuma chave que se transforma vira peça; as que
+  // viram não mudam nenhum quadro.
+  const bola = carregarProjeto(readFileSync(new URL('../exemplos/bola.json', import.meta.url), 'utf8')).projeto;
+  const tela = () => Array.from({ length: bola.quadros }, (_, q) => pontosNaTela(bola, q));
+  let viraram = 0;
+  for (const camada of bola.camadas) for (let q = 0; q < bola.quadros; q++) {
+    const antes = tela(), r = transformarEmPeca(bola, camada, q);
+    if (r.id) { viraram++; assert.deepEqual(tela(), antes, `${camada.nome}, quadro ${q + 1}`); }
+  }
+  assert.ok(viraram > 0);
+});
