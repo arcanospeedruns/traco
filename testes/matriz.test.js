@@ -32,6 +32,9 @@ test('código do HTML exportado roda sozinho, sem nomes repetidos', () => {
   const textos = ARQUIVOS_TOCADOR.map((u) => readFileSync(new URL('../' + u, import.meta.url), 'utf8'));
   const codigo = juntarCodigo(textos);
   assert.doesNotMatch(codigo, /^\s*(import|export)\s/m);
+  // Função repetida não dá erro num script comum (a última vence), então confere os nomes.
+  const nomes = [...codigo.matchAll(/^(?:async )?(?:function\*?|const|let|var|class) +([\w$]+)/gm)].map((m) => m[1]);
+  assert.deepEqual(nomes.filter((n, i) => nomes.indexOf(n) !== i), []);
   const chamadas = [];
   const ctx = new Proxy({}, { get: (_, k) => (k in ctx ? undefined : (...a) => chamadas.push(k)), set: () => true });
   const desenhar = new Function(codigo + '\nreturn desenharQuadro;')();
