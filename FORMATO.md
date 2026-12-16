@@ -1,27 +1,15 @@
 # Formato do projeto do Traço
 
-Um projeto do Traço é um arquivo JSON. Este documento descreve o formato
-inteiro e o jeito recomendado de criar animações só com texto e terminal,
-sem abrir o editor. Tudo aqui é verificado pelo `validar` (validar.js).
+Referência técnica para quem lê ou gera projetos do Traço em jogos e
+ferramentas. Um projeto é um arquivo JSON (`.traco.json`).
 
-## Fluxo recomendado
-
-1. Escreva o JSON (à mão ou com um script que usa `formas.js`).
-2. `node cli.js validar anim.json` — imprime `ok` ou um erro por linha, com o
-   caminho exato: `camadas[0].chaves.12.formas[0].pts[3].hx: deve ser número`.
-   Código de saída 1 se houver erro.
-3. `node cli.js resumo anim.json` — confere em texto: camadas, quadros-chave,
-   o que interpola com qual suavização, avisos (reamostragem, formas que
-   aparecem/somem, interpolar sem próxima chave) e a caixa que cada camada
-   ocupa somando todos os quadros (avisa se sai do palco).
-4. `node cli.js svg anim.json 5 q5.svg` — o quadro 5 como SVG, para conferir
-   números exatos (`-` no lugar do arquivo imprime na tela).
-5. `node cli.js folha anim.json saida` — `saida.svg` (todos os quadros em
-   grade, fundo transparente) + `saida.json` (atlas). Para PNG, abra o
-   projeto no editor e use **Folha de sprites**, ou converta o SVG.
-
-`node cli.js novo anim.json` cria um projeto vazio válido para começar.
-Códigos de saída: 0 ok, 1 projeto com erro, 2 comando/arquivo errado.
+**Como o Traço abre um arquivo** (editor e `node cli.js validar`): só recusa
+o que impede de desenhar (não é um objeto JSON, `camadas` não é uma lista).
+O resto é consertado com aviso: campo inválido vira o padrão, quadro-chave
+depois do fim é descartado, forma com ponto sem `x`/`y` numérico é
+descartada, cor `"#rgb"` vira `"#rrggbb"`. Campos desconhecidos são mantidos.
+`versao` maior que 1 abre com aviso. `node cli.js validar --estrito` confere
+o formato exato descrito aqui (útil para quem gera arquivos).
 
 ## Coordenadas e tempo
 
@@ -38,7 +26,7 @@ Códigos de saída: 0 ok, 1 projeto com erro, 2 comando/arquivo errado.
 | `fps` | inteiro ≥ 1 | sim | |
 | `quadros` | inteiro ≥ 1 | sim | |
 | `fundo` | cor `"#rrggbb"` | não | `"#ffffff"` |
-| `versao` | `1` | não | `1` |
+| `versao` | `1` (versão do formato) | não | `1` |
 | `camadas` | lista de camadas (ao menos 1) | sim | |
 
 A camada 0 fica **na frente**; a última fica no fundo.
@@ -81,7 +69,7 @@ muda; para girar algo sem que ele "ande", mantenha as formas iguais.
 
 | Campo | Tipo | Padrão |
 |---|---|---|
-| `pts` | lista de pontos (ao menos 2) | obrigatório |
+| `pts` | lista de pontos (ao menos 1) | obrigatório |
 | `fechado` | true/false: liga o último ponto ao primeiro | `false` |
 | `traco` | cor `"#rrggbb"` ou `null` | `"#000000"` |
 | `esp` | espessura do traço (0 = sem traço) | `2` |
@@ -124,233 +112,21 @@ Quando a chave A tem `interpolar: true` e existe uma chave B depois dela,
 cada quadro `q` entre as duas usa `t = suavizar((q − A) / (B − A))`:
 
 - `transf`: cada número é misturado (`a + (b − a)·t`). O pivô também.
-- Formas: a forma `i` de A vira a forma `i` de B.
+- Formas (só se A e B têm o mesmo número de formas): a forma `i` de A vira a forma `i` de B.
   - Mesmo número de pontos: o ponto `i` vira o ponto `i`. Você controla a
     correspondência.
-  - Números diferentes: a forma com menos pontos ganha pontos no meio dos
-    segmentos mais longos (sem mudar o desenho) e a ordem dos pontos de B é
-    girada/invertida para ficar o mais perto possível de A. Funciona, mas
-    para controle fino use o mesmo número de pontos.
-  - Forma que só existe em A encolhe até sumir no próprio centro; forma que
-    só existe em B cresce a partir do próprio centro.
+  - Números de pontos diferentes: a forma com menos pontos ganha pontos no
+    meio dos segmentos mais longos (divisão de de Casteljau, o desenho não
+    muda) e a ordem dos pontos de B é girada/invertida para começar perto do
+    primeiro ponto de A. Para controle fino use o mesmo número de pontos.
   - Cores misturadas canal a canal; com `null` de um lado, troca na metade.
     `esp` misturada. `fechado` vem de A.
-- No quadro B a camada mostra exatamente a chave B.
+- Números de **formas** diferentes: não há interpolação de forma; a camada
+  mostra as formas de A até o quadro B − 1 (a `transf` continua animando).
+- Nos quadros A e B a camada mostra exatamente a chave A e a chave B.
 - Sem `interpolar`, a chave A fica parada até o quadro B − 1.
 
 Para um ciclo (loop) num jogo, faça a última chave igual à primeira.
-
-## Exemplo completo: bola quicando
-
-`exemplos/bola.json`: a bola cai acelerando (`entrada`), amassa no chão
-passando do ponto (`continuidade`), estica para subir com um pequeno recuo
-antes (`antecipacao`) e freia no alto (`saida`). A sombra cresce e escurece
-quando a bola chega perto do chão. Os campos com valor padrão foram omitidos.
-
-```json
-{
-  "largura": 160,
-  "altura": 200,
-  "fps": 24,
-  "quadros": 24,
-  "camadas": [
-    {
-      "nome": "bola",
-      "chaves": {
-        "0": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 100, "y": 40, "hx": 0, "hy": 11.05 },
-                { "x": 80, "y": 60, "hx": -11.05, "hy": 0 },
-                { "x": 60, "y": 40, "hx": 0, "hy": -11.05 },
-                { "x": 80, "y": 20, "hx": 11.05, "hy": 0 }
-              ],
-              "fechado": true,
-              "traco": "#1d1b26",
-              "esp": 3,
-              "preench": "#e8553e"
-            }
-          ],
-          "interpolar": true,
-          "suavizar": "entrada"
-        },
-        "8": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 100, "y": 40, "hx": 0, "hy": 11.05 },
-                { "x": 80, "y": 60, "hx": -11.05, "hy": 0 },
-                { "x": 60, "y": 40, "hx": 0, "hy": -11.05 },
-                { "x": 80, "y": 20, "hx": 11.05, "hy": 0 }
-              ],
-              "fechado": true,
-              "traco": "#1d1b26",
-              "esp": 3,
-              "preench": "#e8553e"
-            }
-          ],
-          "transf": { "y": 120 },
-          "interpolar": true,
-          "suavizar": "continuidade"
-        },
-        "10": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 106, "y": 46, "hx": 0, "hy": 7.73 },
-                { "x": 80, "y": 60, "hx": -14.36, "hy": 0 },
-                { "x": 54, "y": 46, "hx": 0, "hy": -7.73 },
-                { "x": 80, "y": 32, "hx": 14.36, "hy": 0 }
-              ],
-              "fechado": true,
-              "traco": "#1d1b26",
-              "esp": 3,
-              "preench": "#e8553e"
-            }
-          ],
-          "transf": { "y": 120 },
-          "interpolar": true,
-          "suavizar": "antecipacao"
-        },
-        "13": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 96, "y": 34, "hx": 0, "hy": 14.36 },
-                { "x": 80, "y": 60, "hx": -8.84, "hy": 0 },
-                { "x": 64, "y": 34, "hx": 0, "hy": -14.36 },
-                { "x": 80, "y": 8, "hx": 8.84, "hy": 0 }
-              ],
-              "fechado": true,
-              "traco": "#1d1b26",
-              "esp": 3,
-              "preench": "#e8553e"
-            }
-          ],
-          "transf": { "y": 100 },
-          "interpolar": true,
-          "suavizar": "saida"
-        },
-        "23": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 100, "y": 40, "hx": 0, "hy": 11.05 },
-                { "x": 80, "y": 60, "hx": -11.05, "hy": 0 },
-                { "x": 60, "y": 40, "hx": 0, "hy": -11.05 },
-                { "x": 80, "y": 20, "hx": 11.05, "hy": 0 }
-              ],
-              "fechado": true,
-              "traco": "#1d1b26",
-              "esp": 3,
-              "preench": "#e8553e"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "nome": "sombra",
-      "chaves": {
-        "0": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 102, "y": 182, "hx": 0, "hy": 2.76 },
-                { "x": 80, "y": 187, "hx": -12.15, "hy": 0 },
-                { "x": 58, "y": 182, "hx": 0, "hy": -2.76 },
-                { "x": 80, "y": 177, "hx": 12.15, "hy": 0 }
-              ],
-              "fechado": true,
-              "esp": 0,
-              "preench": "#000000"
-            }
-          ],
-          "transf": { "escala": 0.5, "alfa": 0.15 },
-          "interpolar": true,
-          "suavizar": "entrada"
-        },
-        "8": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 102, "y": 182, "hx": 0, "hy": 2.76 },
-                { "x": 80, "y": 187, "hx": -12.15, "hy": 0 },
-                { "x": 58, "y": 182, "hx": 0, "hy": -2.76 },
-                { "x": 80, "y": 177, "hx": 12.15, "hy": 0 }
-              ],
-              "fechado": true,
-              "esp": 0,
-              "preench": "#000000"
-            }
-          ],
-          "transf": { "alfa": 0.35 }
-        },
-        "13": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 102, "y": 182, "hx": 0, "hy": 2.76 },
-                { "x": 80, "y": 187, "hx": -12.15, "hy": 0 },
-                { "x": 58, "y": 182, "hx": 0, "hy": -2.76 },
-                { "x": 80, "y": 177, "hx": 12.15, "hy": 0 }
-              ],
-              "fechado": true,
-              "esp": 0,
-              "preench": "#000000"
-            }
-          ],
-          "transf": { "alfa": 0.35 },
-          "interpolar": true,
-          "suavizar": "saida"
-        },
-        "23": {
-          "formas": [
-            {
-              "pts": [
-                { "x": 102, "y": 182, "hx": 0, "hy": 2.76 },
-                { "x": 80, "y": 187, "hx": -12.15, "hy": 0 },
-                { "x": 58, "y": 182, "hx": 0, "hy": -2.76 },
-                { "x": 80, "y": 177, "hx": 12.15, "hy": 0 }
-              ],
-              "fechado": true,
-              "esp": 0,
-              "preench": "#000000"
-            }
-          ],
-          "transf": { "escala": 0.5, "alfa": 0.15 }
-        }
-      }
-    }
-  ]
-}
-```
-
-`node cli.js resumo exemplos/bola.json` mostra, entre outras linhas:
-
-```
-camada 0 "bola"
-  chave 0: x=0 y=0 rot=0 escala=1 alfa=1 | interpola até 8 (entrada)
-    1 forma(s): [4 pts fechada preench #e8553e traço #1d1b26 3]
-  chave 8: x=0 y=120 rot=0 escala=1 alfa=1 | interpola até 10 (continuidade)
-  ...
-  caixa em todos os quadros: x 51.61..108.39, y 18.5..183.28 (dentro do palco)
-```
-
-## Gerar formas por script
-
-`formas.js` não depende de navegador:
-
-```js
-import { retangulo, elipse, poligono, estrela, linha } from './formas.js';
-const estilo = { preench: '#39c5bb', traco: '#1d1b26', esp: 3 };
-elipse(80, 40, 20, 20, estilo);       // centro, raio x, raio y: 4 pontos
-retangulo(10, 10, 50, 30, estilo);    // canto, largura, altura: 4 pontos
-poligono(50, 50, 20, 6, estilo);      // hexágono, primeiro vértice para cima
-estrela(50, 50, 30, 12, 5, estilo);   // 10 pontos
-linha([[0, 0], [40, 10]], estilo);    // aberta
-```
 
 ## Atlas da folha de sprites
 
@@ -359,6 +135,11 @@ Formato "JSON Hash" do TexturePacker: `frames` com um item por quadro
 `trimmed: false`, `spriteSourceSize`, `sourceSize` e `duration` (ms);
 `animations` (lista dos nomes, para PixiJS) e `meta` com `image`, `size`,
 `scale` e `frameTags` (uma animação com todos os quadros).
+
+No editor dá para exportar só um intervalo de quadros; os nomes recomeçam em
+`nome_000` no primeiro quadro escolhido. A imagem PNG precisa caber em
+16384 px de lado e 16384² px de área (limite comum dos navegadores). Pela
+linha de comando a folha sai em SVG (sem esse limite) com o mesmo atlas.
 
 Phaser 3:
 

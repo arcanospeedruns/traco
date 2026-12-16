@@ -1,88 +1,98 @@
 # Traço
 
-Editor de animação 2D vetorial que roda no navegador. Sem dependências,
-sem build: HTML, CSS e JavaScript puro (módulos ES). O núcleo também roda no
-Node, então dá para criar e exportar animações só pela linha de comando.
+Editor de animação 2D vetorial que roda no navegador. Você desenha, cria
+quadros-chave na linha do tempo e o Traço faz o meio do caminho. Gratuito,
+de código aberto (MIT), sem instalar nada além de um navegador.
 
-## Como rodar
+## Como começar
 
-Os módulos ES não abrem direto do disco (`file://`), então sirva a pasta:
-
-```
-npx serve .            # ou: python3 -m http.server
-```
-
-e abra o endereço que aparecer. Testes: `npm test` (Node 22).
-
-## O que já tem
-
-- **Desenho vetorial**: caneta Bézier (clique = ponto, arraste = curva,
-  clique no primeiro ponto fecha, Enter termina), pincel com suavização,
-  retângulo, elipse, balde (preenchimento) e borracha.
-- **Seleção**: arrasta a forma inteira; na forma selecionada, arrasta um ponto.
-- **Linha do tempo** com camadas (mostrar/esconder, renomear, ordem) e
-  quadros-chave: F6 copia o desenho atual, F7 cria chave vazia, Shift+F6 apaga.
-- **Interpolação de movimento** (posição, rotação, escala, opacidade) com
-  suavizações nomeadas pelos princípios da animação: suavizar entrada/saída,
-  antecipação e continuidade.
-- **Interpolação de forma**: ponto a ponto quando as formas têm o mesmo
-  número de pontos; com números diferentes, a forma com menos pontos é
-  reamostrada sem mudar o desenho (ex.: quadrado vira estrela). Formas que
-  sobram encolhem até sumir; formas novas crescem.
-- **Papel vegetal** (onion skin): dois quadros antes e dois depois.
-- **Tocar** (espaço), desfazer/refazer, salvamento automático no navegador.
-- **Exportar**: vídeo WebM, página HTML que toca sozinha, PNG do quadro,
-  folha de sprites (PNG em grade + atlas JSON para Phaser/PixiJS).
-- **Salvar/Abrir** projeto em `.json`.
-
-## Usar pela linha de comando
-
-Sem navegador, com Node 22. O formato do JSON está em [FORMATO.md](FORMATO.md).
+Baixe ou clone esta pasta e, dentro dela, rode:
 
 ```
-node cli.js novo anim.json            # projeto vazio válido
-node cli.js validar anim.json         # "ok" ou erros com o caminho exato
-node cli.js resumo anim.json          # camadas, chaves, interpolação, caixas
-node cli.js svg anim.json 5 q5.svg    # quadro 5 (conta a partir de 0) em SVG
-node cli.js folha anim.json saida     # saida.svg (grade) + saida.json (atlas)
+npx serve .
 ```
 
-Exemplo pronto: `exemplos/bola.json`.
+Abra o endereço que aparecer (algo como `http://localhost:3000`). Sem Node,
+`python3 -m http.server` também serve. Seu trabalho fica guardado no próprio
+navegador enquanto você mexe; para levar para outro lugar use **Salvar**, que
+baixa um arquivo `.traco.json`, e **Abrir** para continuar depois.
 
-## Arquivos
+Para ver um exemplo pronto, abra `exemplos/bola.json` (uma bola quicando).
 
-| Arquivo | O que faz |
+## Ferramentas
+
+| Ferramenta | Tecla | O que faz |
+|---|---|---|
+| Selecionar | V | Clica numa forma para escolher; arrasta para mover. Na forma escolhida, arrasta um quadradinho para mover só aquele ponto. Delete apaga. |
+| Mover camada | M | Move a camada inteira. É isso que a interpolação anima. |
+| Caneta | P | Clique cria um ponto reto, clique e arraste cria uma curva. Clique no primeiro ponto para fechar; Enter ou Esc termina. |
+| Pincel | B | Desenho à mão livre, com a linha suavizada. |
+| Retângulo | R | Arraste de um canto ao outro. |
+| Elipse | O | Arraste de um canto ao outro. |
+| Balde | K | Pinta o preenchimento da forma clicada. |
+| Borracha | E | Apaga a forma clicada. |
+
+As cores de traço e preenchimento ficam embaixo das ferramentas; a espessura,
+no painel da direita.
+
+## Animar
+
+- **Quadro-chave** (F6): guarda o desenho do quadro atual. **Chave vazia**
+  (F7) começa um desenho do zero. Shift+F6 apaga a chave.
+- Entre duas chaves a camada repete a primeira. Marque **Interpolar até a
+  próxima chave** para o Traço animar sozinho posição, rotação, escala e
+  opacidade (painel da direita).
+- **Suavização**: linear, suavizar entrada, suavizar saída, os dois,
+  antecipação (recua antes de ir) e continuidade (passa do ponto e volta).
+- **Mudar a forma**: se as duas chaves têm o mesmo número de formas, cada
+  forma se transforma na forma correspondente da outra chave (a primeira na
+  primeira, a segunda na segunda...). Para controle fino, edite os pontos com
+  a ferramenta Selecionar.
+- **Camadas**: + Camada, − Camada, ↑ e ↓ para mudar a ordem. A de cima da
+  lista fica na frente. Clique no nome para renomear e na bolinha para
+  esconder.
+- **Papel vegetal**: mostra clarinhos os dois quadros antes e os dois depois.
+
+| Atalho | Ação |
 |---|---|
-| `projeto.js` | Formato dos dados: projeto → camadas → quadros-chave → formas. Desfazer. |
-| `render.js` | Desenha formas (Bézier cúbica) e calcula cada quadro: chave anterior, interpolação, suavização. |
-| `matriz.js` | Matriz 2D `[a,b,c,d,e,f]` (o desenho não depende do navegador). |
-| `reamostrar.js` | Iguala números de pontos para a interpolação de forma (de Casteljau) e alinha os pontos. |
-| `formas.js` | Formas prontas: retângulo, elipse, polígono, estrela, linha. |
-| `validar.js` | Confere um projeto (erros com caminho exato) e completa campos opcionais. |
-| `svg.js` | Quadro e folha de sprites em SVG, sem navegador. |
-| `folha.js` | Grade da folha de sprites e atlas JSON (TexturePacker "JSON Hash"). |
-| `cli.js` | Linha de comando: validar, resumo, svg, folha, novo. |
-| `ferramentas.js` | Caneta, pincel, formas, seleção, mover, balde, borracha. |
-| `linha-do-tempo.js` | Monta a linha do tempo (camadas × quadros). |
-| `exportar.js` | Salvar/abrir, vídeo, HTML, PNG e folha de sprites. |
-| `main.js` | Liga tudo: estado, tela, painel, teclado, play. |
+| Espaço | Tocar / pausar |
+| ← → ou , . | Quadro anterior / próximo |
+| Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) | Desfazer / refazer |
+| F6 / F7 / Shift+F6 | Quadro-chave / chave vazia / apagar chave |
 
-## Formato de uma forma
+## Exportar
 
-Toda forma é uma lista de pontos `{x, y, hx, hy}`. A curva sai de cada ponto na
-direção `+alça` e chega no próximo vindo de `-alça` (Bézier cúbica). Alça zero
-dá canto reto. Assim retângulo, elipse, traço do pincel e caneta são a mesma
-coisa, e a interpolação de forma é só misturar os números ponto a ponto.
-Formato completo do projeto: [FORMATO.md](FORMATO.md).
+- **Vídeo**: arquivo WebM, no ritmo de quadros por segundo do projeto.
+- **HTML**: uma página que toca a animação sozinha, para pôr num site.
+- **PNG** e **SVG**: o quadro atual como imagem (SVG continua vetorial).
+- **Folha de sprites (para jogos)**: todos os quadros numa imagem só, em
+  grade, mais um arquivo que diz onde está cada quadro. Antes de exportar dá
+  para escolher colunas, quais quadros e se o fundo vai junto, e ver o
+  tamanho final da imagem.
 
-## Próximos passos
+Os arquivos baixados levam o nome do projeto aberto.
 
-- Símbolos (um desenho reutilizável com animação própria).
-- Ossos e cinemática inversa.
-- Movimento seguindo um caminho.
-- PNG direto pela linha de comando (hoje a folha sai em SVG; PNG pelo editor).
-- Som, exportar GIF.
-- Script de blocos: as suavizações já têm os nomes dos blocos de princípios do
-  Animablocos; um bloco poderia gerar os quadros-chave de uma camada.
+## Para desenvolvedores e jogos
+
+Sem navegador, com Node 22:
+
+```
+node cli.js validar anim.json [--estrito]   # abre como o editor e lista o que precisou ajustar
+node cli.js svg anim.json 5 q5.svg          # quadro 5 (contando do 0) em SVG
+node cli.js folha anim.json saida           # saida.svg (grade) + saida.json (atlas Phaser/PixiJS)
+```
+
+O formato do arquivo, as regras de interpolação e o atlas estão em
+[FORMATO.md](FORMATO.md).
+
+## Contribuir
+
+- Tudo em português: código, comentários, textos da interface e commits.
+- Sem dependências e sem etapa de build: HTML, CSS e JavaScript puro em
+  módulos ES.
+- Código curto e fácil de explicar; cada arquivo começa com um comentário
+  dizendo o que faz.
+- Testes com `npm test` (Node 22). O desenho, a interpolação e as exportações
+  rodam no Node, sem navegador.
 
 Licença MIT.

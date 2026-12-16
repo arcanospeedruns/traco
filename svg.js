@@ -1,5 +1,5 @@
-// Desenha quadros como texto SVG, sem navegador (para a linha de comando e
-// para conferir a animação lendo texto). Mesmas regras de render.js. Números
+// Desenha quadros como texto SVG, sem precisar de canvas (botão SVG do
+// editor e linha de comando). Mesmas regras de render.js. Números
 // arredondados (2 casas; 4 nas partes de giro/escala da matriz), então a
 // mesma entrada sempre dá o mesmo texto.
 import { estadoCamada, matriz, segmentos } from './render.js';
