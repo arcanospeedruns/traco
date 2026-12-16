@@ -43,13 +43,24 @@ export const copiar = (x) => structuredClone(x);
 // objeto: um id como "constructor" ou "toString" não acha nada herdado.
 export const pecaDe = (pecas, id) => (pecas && typeof id === 'string' && Object.hasOwn(pecas, id) ? pecas[id] : undefined);
 
-// Desfazer/refazer: guarda o estado inteiro como texto antes de cada mudança
-// (o editor guarda o projeto e em que peça a pessoa estava).
+// Desfazer/refazer: guarda os dados inteiros como texto antes de cada
+// mudança, junto com o lugar onde ela aconteceu (no editor: em que peça a
+// pessoa estava). O lugar vai junto para o outro lado, então tanto desfazer
+// quanto refazer levam de volta para onde a mudança foi feita.
 export function criarHistorico() {
   const passado = [], futuro = [];
+  const passo = (dados, lugar) => JSON.stringify({ dados, lugar });
+  // Tira o último passo de "de" e guarda os dados de agora em "para".
+  function mover(de, para, dados) {
+    if (!de.length) return null;
+    const p = JSON.parse(de.pop());
+    para.push(passo(dados, p.lugar));
+    return p;
+  }
   return {
-    salvar(estado) { passado.push(JSON.stringify(estado)); if (passado.length > 100) passado.shift(); futuro.length = 0; },
-    desfazer(estado) { if (!passado.length) return estado; futuro.push(JSON.stringify(estado)); return JSON.parse(passado.pop()); },
-    refazer(estado) { if (!futuro.length) return estado; passado.push(JSON.stringify(estado)); return JSON.parse(futuro.pop()); },
+    salvar(dados, lugar) { passado.push(passo(dados, lugar)); if (passado.length > 100) passado.shift(); futuro.length = 0; },
+    // Devolvem { dados, lugar }, ou null se não há o que desfazer/refazer.
+    desfazer: (dados) => mover(passado, futuro, dados),
+    refazer: (dados) => mover(futuro, passado, dados),
   };
 }

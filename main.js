@@ -80,7 +80,7 @@ const ed = {
   contexto: () => niveis().at(-1).m,
   avisar: (texto) => mostrarAviso(texto),
   // Desfazer guarda também em que peça a pessoa estava.
-  antesDeMudar() { historico.salvar(foto()); },
+  antesDeMudar() { historico.salvar(ed.projeto, lugar()); },
   atualizar() {
     ajustarNiveis();
     montarLinhaDoTempo(tempo, ed);
@@ -100,7 +100,7 @@ const ed = {
 };
 
 // ---- Níveis (cena e peças abertas) ----
-const foto = () => ({ projeto: ed.projeto, pilha: ed.pilha, q: ed.q, camada: ed.camada });
+const lugar = () => ({ pilha: ed.pilha, q: ed.q, camada: ed.camada });
 const qCena = () => (ed.pilha.length ? ed.pilha[0].q : ed.q);
 
 // Níveis de fora para dentro até o atual: o alvo, o quadro, a camada da
@@ -491,17 +491,19 @@ $('#abrir').onclick = async () => {
   }
 };
 $('#salvar').onclick = () => salvarProjeto(ed.projeto, ed.nome);
-// Volta o projeto; se a mudança foi feita em outra peça, volta para ela
-// (e para o quadro e a camada de então).
-function voltarPara(f) {
+// Volta o projeto; se a mudança foi feita em outra peça, vai para ela
+// (e para o quadro e a camada de então). Vale para desfazer e refazer.
+function voltarPara(passo) {
+  if (!passo) return;
   ferramentas.caneta.terminar(ed);
-  ed.projeto = f.projeto;
-  if (JSON.stringify(f.pilha) !== JSON.stringify(ed.pilha)) Object.assign(ed, { pilha: f.pilha, q: f.q, camada: f.camada });
+  const { dados, lugar: l } = passo;
+  ed.projeto = dados;
+  if (JSON.stringify(l.pilha) !== JSON.stringify(ed.pilha)) Object.assign(ed, { pilha: l.pilha, q: l.q, camada: l.camada });
   ed.sel = -1;
   ed.atualizar();
 }
-const desfazer = () => voltarPara(historico.desfazer(foto()));
-const refazer = () => voltarPara(historico.refazer(foto()));
+const desfazer = () => voltarPara(historico.desfazer(ed.projeto));
+const refazer = () => voltarPara(historico.refazer(ed.projeto));
 $('#desfazer').onclick = desfazer;
 $('#refazer').onclick = refazer;
 const nome = () => nomeArquivo(ed.nome);
