@@ -49,13 +49,17 @@ export function exportarVideo(projeto, aoTerminar) {
   }, 1000 / projeto.fps);
 }
 
+// Arquivos que vão dentro do HTML exportado: render.js e tudo que ele importa.
+// Todos viram um script só, então não podem repetir nomes no nível de cima.
+export const ARQUIVOS_TOCADOR = ['./projeto.js', './matriz.js', './render.js'];
+
+// Junta os textos dos arquivos tirando as linhas import/export.
+export const juntarCodigo = (textos) => textos.join('\n').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+
 // HTML: uma página só, que roda sozinha. Leva o projeto em JSON e o próprio
-// código de desenho (projeto.js + render.js), sem import/export.
+// código de desenho, sem import/export.
 export async function exportarHTML(projeto) {
-  const codigo = (await Promise.all(['./projeto.js', './render.js'].map((u) => fetch(new URL(u, import.meta.url)).then((r) => r.text()))))
-    .join('\n')
-    .replace(/^import .*$/gm, '')
-    .replace(/^export /gm, '');
+  const codigo = juntarCodigo(await Promise.all(ARQUIVOS_TOCADOR.map((u) => fetch(new URL(u, import.meta.url)).then((r) => r.text()))));
   const html = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Animação</title>
 <style>body{margin:0;height:100vh;display:grid;place-items:center;background:#111}canvas{max-width:100vw;max-height:100vh}</style></head>

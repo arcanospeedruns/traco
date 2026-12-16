@@ -54,7 +54,7 @@ function desenhar() {
 
   // Por cima: forma selecionada e prévia da ferramenta, no espaço da camada.
   ctx.save();
-  ctx.setTransform(matrizAtual(ed));
+  ctx.setTransform(...matrizAtual(ed));
   ctx.strokeStyle = '#ff8c7a'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
   const forma = estadoCamada(p.camadas[ed.camada], ed.q)?.formas[ed.sel];
   if (forma) { caminho(ctx, forma); ctx.stroke(); forma.pts.forEach((q) => ctx.strokeRect(q.x - 3, q.y - 3, 6, 6)); }

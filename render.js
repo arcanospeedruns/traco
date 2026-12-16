@@ -1,6 +1,7 @@
 // Desenho e interpolação. Não mexe na tela do editor: recebe um contexto de
 // Canvas 2D e desenha. O mesmo arquivo vai dentro do HTML exportado.
 import { chaveAntes, chaveDepois } from './projeto.js';
+import { IDENTIDADE, transladar, girar, escalar } from './matriz.js';
 
 // Toda forma é um caminho de curvas de Bézier cúbicas. Cada ponto tem uma
 // alça (hx, hy): a curva sai do ponto na direção +alça e chega nele vindo de
@@ -77,17 +78,18 @@ export function estadoCamada(camada, q) {
   return { formas, transf, pivo: { x: mistura(ca.x, cb.x, t), y: mistura(ca.y, cb.y, t) } };
 }
 
-// Matriz da camada: move para (x, y) e gira/escala em volta do pivô.
+// Matriz da camada ([a,b,c,d,e,f], ver matriz.js): move para (x, y) e
+// gira/escala em volta do pivô.
 export function matriz(e) {
-  const { x, y, rot, escala } = e.transf;
-  return new DOMMatrix().translate(x + e.pivo.x, y + e.pivo.y).rotate(rot).scale(escala).translate(-e.pivo.x, -e.pivo.y);
+  const { x, y, rot, escala: s } = e.transf;
+  return transladar(escalar(girar(transladar(IDENTIDADE, x + e.pivo.x, y + e.pivo.y), rot), s), -e.pivo.x, -e.pivo.y);
 }
 
 export function desenharCamada(ctx, camada, q, alfa = 1) {
   const e = estadoCamada(camada, q);
   if (!e || !camada.visivel) return;
   ctx.save();
-  ctx.setTransform(ctx.getTransform().multiply(matriz(e)));
+  ctx.transform(...matriz(e));
   ctx.globalAlpha = alfa * Math.max(0, Math.min(1, e.transf.alfa));
   e.formas.forEach((f) => desenharForma(ctx, f));
   ctx.restore();
