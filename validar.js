@@ -1,24 +1,15 @@
-// Confere um projeto antes de usar e completa os campos opcionais.
-// validarProjeto devolve uma lista de textos "caminho: problema", vazia se
-// estiver tudo certo. O caminho aponta o lugar exato no JSON, por exemplo
+// Modo estrito (linha de comando: validar --estrito). Confere se o projeto
+// segue o formato exato de FORMATO.md; para abrir um projeto, use carregar.js,
+// que é tolerante. validarProjeto devolve uma lista de textos "caminho:
+// problema", vazia se estiver tudo certo. O caminho aponta o lugar exato no JSON, por exemplo
 // camadas[1].chaves.12.formas[0].pts[3].hx: deve ser número.
 import { SUAVIZACOES } from './render.js';
-
-// Valor usado quando o campo opcional não aparece no arquivo.
-export const PADROES = {
-  projeto: { versao: 1, fundo: '#ffffff' },
-  camada: { visivel: true },                       // nome: "Camada N"
-  chave: { interpolar: false, suavizar: 'linear' },
-  transf: { x: 0, y: 0, rot: 0, escala: 1, alfa: 1 },
-  forma: { fechado: false, traco: '#000000', esp: 2, preench: null },
-  ponto: { hx: 0, hy: 0 },                         // ex, ey: só se a alça de entrada for diferente
-};
 
 const CAMPOS = {
   projeto: ['versao', 'largura', 'altura', 'fps', 'quadros', 'fundo', 'camadas'],
   camada: ['nome', 'visivel', 'chaves'],
   chave: ['formas', 'transf', 'interpolar', 'suavizar'],
-  transf: Object.keys(PADROES.transf),
+  transf: ['x', 'y', 'rot', 'escala', 'alfa'],
   forma: ['pts', 'fechado', 'traco', 'esp', 'preench'],
   ponto: ['x', 'y', 'hx', 'hy', 'ex', 'ey'],
 };
@@ -85,7 +76,7 @@ export function validarProjeto(p) {
     campo(f, 'preench', cf, cor(true));
     campo(f, 'esp', cf, numero(0));
     if (!Array.isArray(f.pts)) return erro(`${cf}.pts`, 'deve ser uma lista de pontos {x, y, hx, hy}');
-    if (f.pts.length < 2) erro(`${cf}.pts`, `precisa de ao menos 2 pontos (tem ${f.pts.length})`);
+    if (!f.pts.length) erro(`${cf}.pts`, 'precisa de ao menos 1 ponto');
     f.pts.forEach((pt, k) => {
       const cp = `${cf}.pts[${k}]`;
       if (!objeto(pt, cp, 'ponto')) return;
@@ -95,20 +86,4 @@ export function validarProjeto(p) {
     });
   }
   return erros;
-}
-
-// Cópia do projeto com todos os campos opcionais preenchidos. Use depois de
-// validarProjeto dar lista vazia.
-export function completarProjeto(p) {
-  return {
-    ...PADROES.projeto, ...p,
-    camadas: p.camadas.map((c, i) => ({
-      nome: `Camada ${i + 1}`, ...PADROES.camada, ...c,
-      chaves: Object.fromEntries(Object.entries(c.chaves).map(([n, ch]) => [n, {
-        ...PADROES.chave, ...ch,
-        transf: { ...PADROES.transf, ...ch.transf },
-        formas: ch.formas.map((f) => ({ ...PADROES.forma, ...f, pts: f.pts.map((pt) => ({ ...PADROES.ponto, ...pt })) })),
-      }])),
-    })),
-  };
 }

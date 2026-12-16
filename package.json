@@ -11,7 +11,6 @@
   "scripts": {
     "start": "npx --yes serve .",
     "test": "node --test testes/*.test.js",
-    "traco": "node cli.js",
-    "exemplo": "node cli.js validar exemplos/bola.json && node cli.js resumo exemplos/bola.json"
+    "traco": "node cli.js"
   }
 }
